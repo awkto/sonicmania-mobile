@@ -208,6 +208,69 @@ JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint action, jf
 // sonicmania-mobile: button bitmask from the on-screen touch controls (see TouchPadButtons)
 JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask) { RSDK::SKU::touchPadMask = mask; }
 
+// sonicmania-mobile: in-game map overlay (MapOverlayView.java). The map_* functions live in
+// RSDK/Web/MapViewer.cpp; they must only run while the main loop is parked (nativeMapPause(true) == true).
+extern "C" {
+int web_map_pause(int32 pause);
+const char *web_map_info();
+void web_map_render(int32 layerID, int32 px, int32 py, int32 w, int32 h, uint32 *out);
+void web_map_render_mip(int32 layerID, int32 px, int32 py, int32 w, int32 h, int32 shift, uint32 *out);
+int web_map_sprite(int32 slot, uint32 *out, int32 *meta, int32 mode);
+void web_map_backdrop(int32 camX, int32 camY, int32 w, int32 h, uint32 *out);
+void web_map_player(int32 *out);
+}
+
+// RGBA (little-endian 0xAABBGGRR) -> Android ARGB (0xAARRGGBB)
+static void SwapRB(jint *px, int32 n)
+{
+    for (int32 i = 0; i < n; ++i) {
+        uint32 c = (uint32)px[i];
+        px[i]    = (jint)((c & 0xFF00FF00u) | ((c & 0xFFu) << 16) | ((c >> 16) & 0xFFu));
+    }
+}
+
+JNIEXPORT jboolean JNICALL jnifunc(nativeMapPause, RSDK, jboolean pause) { return web_map_pause(pause ? 1 : 0) ? JNI_TRUE : JNI_FALSE; }
+
+JNIEXPORT jstring JNICALL jnifuncN(nativeMapInfo, RSDK) { return env->NewStringUTF(web_map_info()); }
+
+JNIEXPORT void JNICALL jnifunc(nativeMapRender, RSDK, jint layer, jint px, jint py, jint w, jint h, jint shift, jintArray out)
+{
+    jint *buf = env->GetIntArrayElements(out, NULL);
+    if (shift <= 0)
+        web_map_render(layer, px, py, w, h, (uint32 *)buf);
+    else
+        web_map_render_mip(layer, px, py, w, h, shift, (uint32 *)buf);
+    SwapRB(buf, w * h);
+    env->ReleaseIntArrayElements(out, buf, 0);
+}
+
+JNIEXPORT jboolean JNICALL jnifunc(nativeMapSprite, RSDK, jint slot, jintArray out, jintArray meta)
+{
+    jint *buf = env->GetIntArrayElements(out, NULL);
+    jint *m   = env->GetIntArrayElements(meta, NULL);
+    int ok    = web_map_sprite(slot, (uint32 *)buf, (int32 *)m, 0);
+    if (ok)
+        SwapRB(buf, m[2] * m[3]);
+    env->ReleaseIntArrayElements(out, buf, 0);
+    env->ReleaseIntArrayElements(meta, m, 0);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL jnifunc(nativeMapBackdrop, RSDK, jint camX, jint camY, jint w, jint h, jintArray out)
+{
+    jint *buf = env->GetIntArrayElements(out, NULL);
+    web_map_backdrop(camX, camY, w, h, (uint32 *)buf);
+    SwapRB(buf, w * h);
+    env->ReleaseIntArrayElements(out, buf, 0);
+}
+
+JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out)
+{
+    jint *buf = env->GetIntArrayElements(out, NULL);
+    web_map_player((int32 *)buf);
+    env->ReleaseIntArrayElements(out, buf, 0);
+}
+
 // sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }
 

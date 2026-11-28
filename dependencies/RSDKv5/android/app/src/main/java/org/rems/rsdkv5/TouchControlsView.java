@@ -36,7 +36,12 @@ public class TouchControlsView extends View {
     private float gearX, gearY, gearR;
     private static final int GEAR = 1 << 30; // UI-only pseudo button, never sent to the engine
     private static final int FF = 1 << 29;   // UI-only: fast-forward toggle
-    private static final int UI_BITS = GEAR | FF;
+    private static final int MAPBTN = 1 << 28; // UI-only: opens the level map overlay
+    private static final int UI_BITS = GEAR | FF | MAPBTN;
+    private float mapX, mapY, mapR;
+    private Runnable openMap;
+
+    public void setOpenMap(Runnable r) { openMap = r; }
     private float ffX, ffY, ffR;
     private boolean ffOn = false;
     private int ffSpeed = 3;
@@ -102,6 +107,9 @@ public class TouchControlsView extends View {
         ffX = f("ff", "x", 0.93f) * w;
         ffY = f("ff", "y", 0.08f) * h;
         ffR = f("ff", "r", 0.045f) * u;
+        mapX = f("map", "x", 0.19f) * w;
+        mapY = f("map", "y", 0.08f) * h;
+        mapR = f("map", "r", 0.045f) * u;
         stroke.setStrokeWidth(u * 0.006f);
     }
 
@@ -173,6 +181,8 @@ public class TouchControlsView extends View {
             return new int[] { CTRL_NONE, GEAR };
         if (Math.hypot(x - ffX, y - ffY) < ffR * 1.6f)
             return new int[] { CTRL_NONE, FF };
+        if (Math.hypot(x - mapX, y - mapY) < mapR * 1.6f)
+            return new int[] { CTRL_NONE, MAPBTN };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
             return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
@@ -214,6 +224,8 @@ public class TouchControlsView extends View {
                 pointers.remove(e.getPointerId(idx));
                 if (p != null && p[1] == GEAR && openSettings != null)
                     openSettings.run();
+                if (p != null && p[1] == MAPBTN && openMap != null)
+                    openMap.run();
                 if (p != null && p[1] == FF) {
                     ffOn = !ffOn;
                     RSDK.nativeSetGameSpeed(ffOn ? ffSpeed : 1);
@@ -296,6 +308,7 @@ public class TouchControlsView extends View {
 
         drawGear(c, (mask & GEAR) != 0, base, lit, edge);
         drawFF(c, ffOn || (mask & FF) != 0, base, lit, edge);
+        drawMapBtn(c, (mask & MAPBTN) != 0, base, lit, edge);
 
         // start / select pills
         drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
@@ -315,6 +328,28 @@ public class TouchControlsView extends View {
         c.drawCircle(gearX, gearY, rOut * 0.95f, fill);
         fill.setColor(col(on ? lit : base, 1f));
         c.drawCircle(gearX, gearY, rIn * 0.7f, fill);
+    }
+
+    /** simple folded-map icon */
+    private void drawMapBtn(Canvas c, boolean on, int base, int lit, int edge) {
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(mapX, mapY, mapR, fill);
+        float w = mapR * 1.1f, h = mapR * 0.8f, x0 = mapX - w / 2, y0 = mapY - h / 2;
+        path.reset();
+        path.moveTo(x0, y0 + h * 0.12f);
+        path.lineTo(x0 + w / 3, y0);
+        path.lineTo(x0 + 2 * w / 3, y0 + h * 0.12f);
+        path.lineTo(x0 + w, y0);
+        path.lineTo(x0 + w, y0 + h * 0.88f);
+        path.lineTo(x0 + 2 * w / 3, y0 + h);
+        path.lineTo(x0 + w / 3, y0 + h * 0.88f);
+        path.lineTo(x0, y0 + h);
+        path.close();
+        fill.setColor(col(edge, 0.95f));
+        c.drawPath(path, fill);
+        stroke.setColor(col(on ? lit : base, 1f));
+        c.drawLine(x0 + w / 3, y0, x0 + w / 3, y0 + h * 0.88f, stroke);
+        c.drawLine(x0 + 2 * w / 3, y0 + h * 0.12f, x0 + 2 * w / 3, y0 + h, stroke);
     }
 
     private void drawFF(Canvas c, boolean on, int base, int lit, int edge) {

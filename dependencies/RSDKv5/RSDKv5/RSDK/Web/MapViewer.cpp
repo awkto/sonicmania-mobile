@@ -1,7 +1,12 @@
-// sonicmania-mobile: level map viewer support for the web build (web/map.html).
-// Everything is rendered in the user's browser from their own Data.rsdk.
+// sonicmania-mobile: level map support for the web viewer (web/map.html) and the Android in-game
+// map overlay (MapOverlayView.java via androidHelpers.cpp). Everything is rendered on the user's
+// device from their own Data.rsdk.
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#else
+#define EMSCRIPTEN_KEEPALIVE
+#endif
 #include <string>
 
 using namespace RSDK;
@@ -12,6 +17,7 @@ static char webLayerNames[LAYER_COUNT][0x40];
 // and the viewer pauses the engine once a scene is loaded (saves battery on phones)
 int32 webMapFrame  = 0;
 bool32 webMapPaused = false;
+volatile bool32 webMapPausedAck = false; // set by the main loop once it is parked
 bool32 webMapCapturing = false; // set while web_map_sprite runs a Draw callback
 static char webClassNames[OBJECT_COUNT][0x40];
 
@@ -45,6 +51,36 @@ extern "C" {
 
 // engine booted and scene list available
 EMSCRIPTEN_KEEPALIVE int web_map_ready() { return engine.initialized && sceneInfo.listData && sceneInfo.categoryCount > 0; }
+
+// Android overlay: park / resume the main loop. Returns whether the loop is parked (safe to call map_*).
+EMSCRIPTEN_KEEPALIVE int web_map_pause(int32 pause)
+{
+    if (pause && !webMapPaused) {
+        webMapPausedAck = false;
+        webMapPaused    = true;
+#if RETRO_PLATFORM != RETRO_LINUX
+        PauseSound();
+#endif
+    }
+    else if (!pause && webMapPaused) {
+        webMapPaused    = false;
+        webMapPausedAck = false;
+#if RETRO_PLATFORM != RETRO_LINUX
+        ResumeSound();
+#endif
+    }
+    return webMapPausedAck;
+}
+
+// player 1 position (world px) + facing; out[3] = 1 if a player entity exists
+EMSCRIPTEN_KEEPALIVE void web_map_player(int32 *out)
+{
+    EntityBase *p = &objectEntityList[0];
+    out[0] = p->position.x >> 16;
+    out[1] = p->position.y >> 16;
+    out[2] = p->direction;
+    out[3] = p->classID != 0;
+}
 
 // silence music/sfx in the viewer
 EMSCRIPTEN_KEEPALIVE void web_map_mute()

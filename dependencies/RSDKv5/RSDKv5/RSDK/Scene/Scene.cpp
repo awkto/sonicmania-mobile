@@ -2,7 +2,7 @@
 
 using namespace RSDK;
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 void WebMap_SetLayerName(int32 layer, const char *name);
 #endif
 
@@ -377,7 +377,7 @@ void RSDK::LoadSceneAssets()
 
             ReadString(&info, textBuffer);
             GEN_HASH_MD5_BUFFER(textBuffer, layer->name);
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
             WebMap_SetLayerName((int32)(layer - tileLayers), textBuffer);
 #endif
 
@@ -2092,6 +2092,6 @@ void RSDK::DrawLayerBasic(TileLayer *layer)
     }
 }
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 #include "../Web/MapViewer.cpp"
 #endif

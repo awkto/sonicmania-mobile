@@ -1,6 +1,6 @@
 {
   "_doc": "Shared on-screen control layout for the Android app and the web build. x is a fraction of the panel width, y a fraction of the panel height, sizes (r, spread, w, h) are fractions of min(panel width, panel height). portrait = the panel under the 4:3 game; landscape = a full-screen overlay.",
-  "version": 3,
+  "version": 4,
   "portrait": {
     "dpad": {
       "x": 0.25,
@@ -34,6 +34,11 @@
     },
     "ff": {
       "x": 0.93,
+      "y": 0.08,
+      "r": 0.045
+    },
+    "map": {
+      "x": 0.19,
       "y": 0.08,
       "r": 0.045
     }
@@ -71,6 +76,11 @@
     },
     "ff": {
       "x": 0.965,
+      "y": 0.08,
+      "r": 0.045
+    },
+    "map": {
+      "x": 0.09,
       "y": 0.08,
       "r": 0.045
     }

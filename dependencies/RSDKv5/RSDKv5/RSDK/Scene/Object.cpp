@@ -2,7 +2,7 @@
 
 using namespace RSDK;
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 void WebMap_SetClassName(int32 classID, const char *name);
 #endif
 
@@ -75,7 +75,7 @@ void RSDK::RegisterObject(Object **staticVars, const char *name, uint32 entityCl
 
         ObjectClass *classInfo = &objectClassList[objectClassCount];
         GEN_HASH_MD5(name, classInfo->hash);
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
         WebMap_SetClassName(objectClassCount, name);
 #endif
         classInfo->staticVars      = staticVars;

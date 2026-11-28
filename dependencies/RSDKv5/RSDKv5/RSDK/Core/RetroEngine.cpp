@@ -3,10 +3,11 @@
 #endif
 #include "RSDK/Core/RetroEngine.hpp"
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 // map viewer hooks, defined in Web/MapViewer.cpp
 extern int32 webMapFrame;
 extern bool32 webMapPaused;
+extern volatile bool32 webMapPausedAck;
 #endif
 
 using namespace RSDK;
@@ -122,6 +123,7 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
         emscripten_sleep(0);
         {
             if (::webMapPaused) { // map viewer: scene loaded, stop simulating/rendering
+                ::webMapPausedAck = true;
                 emscripten_sleep(50);
                 continue;
             }
@@ -132,6 +134,16 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
 
         if (!RenderDevice::isRunning)
             break;
+
+#if defined(__ANDROID__)
+        // sonicmania-mobile: in-game map overlay open -> park the loop (map code reads scene data)
+        if (::webMapPaused) {
+            ::webMapPausedAck = true;
+            usleep(16000);
+            continue;
+        }
+        ++::webMapFrame;
+#endif
 
         if (RenderDevice::CheckFPSCap()) {
             RenderDevice::UpdateFPSCap();

@@ -1,0 +1,494 @@
+package org.rems.rsdkv5;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.DashPathEffect;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.TypedValue;
+import android.view.GestureDetector;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * sonicmania-mobile: in-game level map overlay. Pauses the engine loop, then renders the level that
+ * is currently loaded (tile layers, objects drawn by their own Draw code, a still backdrop) straight
+ * from the user's game data, with pan / pinch-zoom and a marker at the player's position.
+ */
+public class MapOverlayView extends FrameLayout {
+    private static final int CHUNK = 256, MAX_BITMAPS = 120, BACK_W = 424, BACK_H = 240;
+
+    public interface Listener { void onClosed(); }
+
+    // --- scene data
+    static class Layer { int index, drawGroup, w, h; String name; }
+    static class Obj { String name; int x, y, slot; String group; Stamp stamp; }
+    static class Stamp { int ox, oy, w, h; Bitmap bmp; }
+
+    private final List<Layer> layers = new ArrayList<>();
+    private final List<Obj> objects = new ArrayList<>();
+    private final Map<String, Set<String>> groups = new HashMap<>();
+    private final Map<String, Boolean> show = new LinkedHashMap<>();
+    private int worldW = 1, worldH = 1;
+    private Bitmap backdrop;
+    private final int[] player = new int[4];
+    private Stamp ringStamp;
+
+    // --- view state (world px at viewport top-left, zoom = screen px per world px)
+    private float camX, camY, zoom = 1f;
+    private boolean ready = false;
+
+    // --- chunk cache (LRU by access order); rendering happens on the worker thread
+    private final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(64, 0.75f, true);
+    private final Set<String> emptyChunks = new HashSet<>();
+    private final Set<String> pending = new HashSet<>();
+    private final HandlerThread worker = new HandlerThread("map");
+    private final Handler bg, ui = new Handler(Looper.getMainLooper());
+    private final int[] chunkBuf = new int[CHUNK * CHUNK];
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bmpPaint = new Paint();
+    private final MapCanvas canvasView;
+    private final TextView status;
+    private final Listener listener;
+    private final ScaleGestureDetector scaler;
+    private final GestureDetector gestures;
+    private boolean closed = false;
+
+    private int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
+
+    public MapOverlayView(Context ctx, Listener listener) {
+        super(ctx);
+        this.listener = listener;
+        setBackgroundColor(Color.rgb(11, 11, 16));
+        setClickable(true); // swallow touches meant for the game below
+
+        show.put("special", true);
+        show.put("breakable", true);
+        show.put("gimmicks", true);
+        show.put("enemies", true);
+        show.put("rings", true);
+        loadGroups(ctx);
+
+        canvasView = new MapCanvas(ctx);
+        addView(canvasView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(buildBar(ctx), new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+        status = new TextView(ctx);
+        status.setTextColor(Color.rgb(170, 170, 190));
+        status.setTextSize(12);
+        status.setBackgroundColor(Color.argb(220, 21, 21, 29));
+        status.setPadding(dp(8), dp(4), dp(8), dp(4));
+        status.setText("Opening map…");
+        LayoutParams sl = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        sl.setMargins(dp(8), 0, 0, dp(8));
+        addView(status, sl);
+
+        scaler = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(ScaleGestureDetector d) {
+                zoomAt(d.getFocusX(), d.getFocusY(), d.getScaleFactor());
+                return true;
+            }
+        });
+        gestures = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                camX += dx / zoom;
+                camY += dy / zoom;
+                canvasView.invalidate();
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                zoomAt(e.getX(), e.getY(), 2f);
+                return true;
+            }
+        });
+
+        worker.start();
+        bg = new Handler(worker.getLooper());
+        open();
+    }
+
+    // ---------------------------------------------------------------------------------- setup
+
+    private void loadGroups(Context ctx) {
+        try (InputStream in = ctx.getAssets().open("object-groups.json")) {
+            byte[] buf = new byte[in.available()];
+            int n = in.read(buf);
+            JSONObject j = new JSONObject(new String(buf, 0, n, StandardCharsets.UTF_8));
+            for (Iterator<String> it = j.keys(); it.hasNext();) {
+                String k = it.next();
+                JSONArray a = j.getJSONArray(k);
+                Set<String> set = new HashSet<>();
+                for (int i = 0; i < a.length(); i++) set.add(a.getString(i));
+                groups.put(k, set);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private boolean inGroup(String g, String name) {
+        Set<String> s = groups.get(g);
+        return s != null && s.contains(name);
+    }
+
+    private String groupOf(String name, int drawGroup) {
+        if (inGroup("hidden", name) || drawGroup >= 14) return "hidden";
+        if (inGroup("special", name)) return "special";
+        if (inGroup("rings", name)) return "rings";
+        if (inGroup("enemies", name)) return "enemies";
+        if (inGroup("breakable", name) || name.contains("Breakable") || name.contains("Collapsing") || name.contains("Crumbl")) return "breakable";
+        return "gimmicks";
+    }
+
+    private View buildBar(Context ctx) {
+        LinearLayout bar = new LinearLayout(ctx);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(Color.argb(235, 21, 21, 29));
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+
+        HorizontalScrollView scroll = new HorizontalScrollView(ctx);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = new LinearLayout(ctx);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] labels = { { "special", "Special" }, { "breakable", "Breakables" }, { "gimmicks", "Gimmicks" }, { "enemies", "Enemies" }, { "rings", "Rings" } };
+        for (String[] l : labels) chips.addView(chip(ctx, l[1], l[0]));
+        TextView me = chip(ctx, "Find me", null);
+        me.setOnClickListener(v -> centerOnPlayer());
+        chips.addView(me);
+        scroll.addView(chips);
+        bar.addView(scroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView close = new TextView(ctx);
+        close.setText("✕");
+        close.setTextSize(22);
+        close.setTextColor(Color.WHITE);
+        close.setGravity(Gravity.CENTER);
+        close.setOnClickListener(v -> close());
+        bar.addView(close, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        return bar;
+    }
+
+    private TextView chip(Context ctx, String text, String key) {
+        TextView t = new TextView(ctx);
+        t.setText(text);
+        t.setTextSize(13);
+        t.setPadding(dp(10), dp(6), dp(10), dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(6);
+        t.setLayoutParams(lp);
+        Runnable style = () -> {
+            boolean on = key == null || Boolean.TRUE.equals(show.get(key));
+            t.setBackgroundColor(on ? Color.rgb(140, 150, 230) : Color.rgb(34, 34, 46));
+            t.setTextColor(on ? Color.rgb(12, 12, 20) : Color.WHITE);
+        };
+        style.run();
+        if (key != null) {
+            t.setOnClickListener(v -> {
+                show.put(key, !Boolean.TRUE.equals(show.get(key)));
+                style.run();
+                canvasView.invalidate();
+            });
+        }
+        return t;
+    }
+
+    /** Pause the engine loop, then load everything on the worker thread. */
+    private void open() {
+        bg.post(() -> {
+            long t0 = SystemClock.uptimeMillis();
+            while (!RSDK.nativeMapPause(true)) {
+                if (SystemClock.uptimeMillis() - t0 > 2000) {
+                    ui.post(() -> status.setText("Could not pause the game."));
+                    return;
+                }
+                SystemClock.sleep(10);
+            }
+            try {
+                JSONObject info = new JSONObject(RSDK.nativeMapInfo());
+                JSONArray ls = info.getJSONArray("layers");
+                for (int i = 0; i < ls.length(); i++) {
+                    JSONObject o = ls.getJSONObject(i);
+                    Layer l = new Layer();
+                    l.index = o.getInt("index");
+                    l.name = o.getString("name");
+                    l.drawGroup = o.getInt("drawGroup");
+                    l.w = o.getInt("w");
+                    l.h = o.getInt("h");
+                    if (l.name.startsWith("FG") || l.name.startsWith("Foreground") || ls.length() == 1) {
+                        layers.add(l);
+                        worldW = Math.max(worldW, l.w * 16);
+                        worldH = Math.max(worldH, l.h * 16);
+                    }
+                }
+                layers.sort((a, b) -> a.drawGroup - b.drawGroup);
+                JSONArray os = info.getJSONArray("objects");
+                for (int i = 0; i < os.length(); i++) {
+                    JSONArray a = os.getJSONArray(i);
+                    Obj o = new Obj();
+                    o.name = a.getString(0);
+                    o.x = a.getInt(1);
+                    o.y = a.getInt(2);
+                    o.slot = a.getInt(3);
+                    o.group = groupOf(o.name, a.getInt(4));
+                    if (!o.group.equals("hidden")) objects.add(o);
+                }
+            } catch (Exception e) {
+                ui.post(() -> status.setText("Map unavailable here."));
+                return;
+            }
+            RSDK.nativeMapPlayer(player);
+
+            int[] back = new int[BACK_W * BACK_H];
+            RSDK.nativeMapBackdrop(player[0] - BACK_W / 2, player[1] - BACK_H / 2, BACK_W, BACK_H, back);
+            Bitmap bd = Bitmap.createBitmap(back, BACK_W, BACK_H, Bitmap.Config.ARGB_8888);
+
+            ui.post(() -> {
+                backdrop = bd;
+                zoom = 1.5f;
+                ready = true;
+                centerOnPlayer();
+                status.setText("Drawing objects…");
+            });
+
+            // object sprites, deduplicated by pixel content
+            int[] spr = new int[512 * 240];
+            int[] meta = new int[7];
+            HashMap<String, Stamp> unique = new HashMap<>();
+            for (Obj o : objects) {
+                if (closed) return;
+                if (!RSDK.nativeMapSprite(o.slot, spr, meta)) {
+                    if (o.group.equals("gimmicks")) o.group = "logic";
+                    continue;
+                }
+                String key = meta[4] + ":" + meta[2] + "x" + meta[3];
+                Stamp st = unique.get(key);
+                if (st == null) {
+                    st = new Stamp();
+                    st.ox = meta[0];
+                    st.oy = meta[1];
+                    st.w = meta[2];
+                    st.h = meta[3];
+                    st.bmp = Bitmap.createBitmap(spr, 0, st.w, st.w, st.h, Bitmap.Config.ARGB_8888);
+                    unique.put(key, st);
+                }
+                final Stamp fst = st;
+                ui.post(() -> {
+                    o.stamp = fst;
+                    if (ringStamp == null && o.name.equals("Ring")) ringStamp = fst;
+                });
+            }
+            int specials = 0, breakables = 0;
+            for (Obj o : objects) {
+                if (o.group.equals("special")) specials++;
+                if (o.group.equals("breakable")) breakables++;
+            }
+            final String s = specials + " special rings · " + breakables + " breakables";
+            ui.post(() -> { status.setText(s); canvasView.invalidate(); });
+        });
+    }
+
+    public void close() {
+        if (closed) return;
+        closed = true;
+        bg.post(() -> {
+            RSDK.nativeMapPause(false);
+            ui.post(() -> {
+                for (Bitmap b : cache.values()) b.recycle();
+                cache.clear();
+                worker.quitSafely();
+                if (getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) getParent()).removeView(this);
+                if (listener != null) listener.onClosed();
+            });
+        });
+    }
+
+    private void centerOnPlayer() {
+        float vw = canvasView.getWidth() > 0 ? canvasView.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float vh = canvasView.getHeight() > 0 ? canvasView.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        camX = player[0] - vw / 2 / zoom;
+        camY = player[1] - vh / 2 / zoom;
+        canvasView.invalidate();
+    }
+
+    private void zoomAt(float sx, float sy, float f) {
+        float wx = camX + sx / zoom, wy = camY + sy / zoom;
+        zoom = Math.max(0.03f, Math.min(6f, zoom * f));
+        camX = wx - sx / zoom;
+        camY = wy - sy / zoom;
+        canvasView.invalidate();
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        scaler.onTouchEvent(e);
+        if (!scaler.isInProgress()) gestures.onTouchEvent(e);
+        return true;
+    }
+
+    // ---------------------------------------------------------------------------------- rendering
+
+    private void requestChunk(Layer l, int cx, int cy, int lvl, String key) {
+        if (pending.contains(key)) return;
+        pending.add(key);
+        bg.post(() -> {
+            if (closed) return;
+            RSDK.nativeMapRender(l.index, (cx * CHUNK) << lvl, (cy * CHUNK) << lvl, CHUNK, CHUNK, lvl, chunkBuf);
+            boolean any = false;
+            for (int p : chunkBuf) if ((p >>> 24) != 0) { any = true; break; }
+            Bitmap b = any ? Bitmap.createBitmap(chunkBuf, CHUNK, CHUNK, Bitmap.Config.ARGB_8888) : null;
+            ui.post(() -> {
+                pending.remove(key);
+                if (closed) { if (b != null) b.recycle(); return; }
+                if (b == null) emptyChunks.add(key);
+                else cache.put(key, b);
+                canvasView.invalidate();
+            });
+        });
+    }
+
+    private void evict(Set<String> visible) {
+        int cap = Math.max(MAX_BITMAPS, visible.size() * 2);
+        Iterator<Map.Entry<String, Bitmap>> it = cache.entrySet().iterator();
+        while (cache.size() > cap && it.hasNext()) {
+            Map.Entry<String, Bitmap> e = it.next();
+            if (visible.contains(e.getKey())) continue;
+            e.getValue().recycle();
+            it.remove();
+        }
+    }
+
+    private class MapCanvas extends View {
+        private final Path arrow = new Path();
+        private final RectF rect = new RectF();
+
+        MapCanvas(Context c) { super(c); }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int vw = getWidth(), vh = getHeight();
+            if (!ready) return;
+
+            if (backdrop != null) {
+                float k = Math.max(vw / (float) BACK_W, vh / (float) BACK_H);
+                float bw = BACK_W * k, bh = BACK_H * k;
+                rect.set((vw - bw) / 2, (vh - bh) / 2, (vw + bw) / 2, (vh + bh) / 2);
+                bmpPaint.setFilterBitmap(true);
+                c.drawBitmap(backdrop, null, rect, bmpPaint);
+                c.drawColor(Color.argb(115, 11, 11, 16));
+            }
+
+            // tile layers: mip level so a chunk texel is about one screen px
+            int lvl = Math.max(0, Math.min(5, (int) Math.floor(Math.log(1 / zoom) / Math.log(2) + 1e-6)));
+            float size = CHUNK << lvl;
+            bmpPaint.setFilterBitmap(zoom * (1 << lvl) < 1f);
+            Set<String> visible = new HashSet<>();
+            for (Layer l : layers) {
+                int mx = (int) Math.ceil(l.w * 16 / size) - 1, my = (int) Math.ceil(l.h * 16 / size) - 1;
+                int x0 = Math.max(0, (int) Math.floor(camX / size)), x1 = Math.min(mx, (int) Math.floor((camX + vw / zoom) / size));
+                int y0 = Math.max(0, (int) Math.floor(camY / size)), y1 = Math.min(my, (int) Math.floor((camY + vh / zoom) / size));
+                for (int cy = y0; cy <= y1; cy++)
+                    for (int cx = x0; cx <= x1; cx++) {
+                        String key = l.index + ":" + lvl + ":" + cx + ":" + cy;
+                        visible.add(key);
+                        if (emptyChunks.contains(key)) continue;
+                        Bitmap b = cache.get(key);
+                        if (b == null) { requestChunk(l, cx, cy, lvl, key); continue; }
+                        float sx0 = Math.round((cx * size - camX) * zoom), sy0 = Math.round((cy * size - camY) * zoom);
+                        float sx1 = Math.round(((cx + 1) * size - camX) * zoom), sy1 = Math.round(((cy + 1) * size - camY) * zoom);
+                        rect.set(sx0, sy0, sx1, sy1);
+                        c.drawBitmap(b, null, rect, bmpPaint);
+                    }
+            }
+            evict(visible);
+
+            // objects
+            c.save();
+            c.scale(zoom, zoom);
+            c.translate(-camX, -camY);
+            float vx0 = camX - 128, vy0 = camY - 128, vx1 = camX + vw / zoom + 128, vy1 = camY + vh / zoom + 128;
+            Paint sp = new Paint();
+            sp.setFilterBitmap(zoom < 1f);
+            for (Obj o : objects) {
+                if (!Boolean.TRUE.equals(show.get(o.group))) continue;
+                if (o.x < vx0 || o.x > vx1 || o.y < vy0 || o.y > vy1) continue;
+                if (o.group.equals("special")) {
+                    float k = Math.max(2.5f, 0.6f / zoom);
+                    if (ringStamp != null) {
+                        rect.set(o.x - ringStamp.w * k / 2, o.y - ringStamp.h * k / 2, o.x + ringStamp.w * k / 2, o.y + ringStamp.h * k / 2);
+                        c.drawBitmap(ringStamp.bmp, null, rect, sp);
+                    }
+                    continue;
+                }
+                if (o.stamp != null) c.drawBitmap(o.stamp.bmp, o.x + o.stamp.ox, o.y + o.stamp.oy, sp);
+                if (o.group.equals("breakable")) {
+                    float bx = o.stamp != null ? o.x + o.stamp.ox : o.x - 16, by = o.stamp != null ? o.y + o.stamp.oy : o.y - 16;
+                    float bw = o.stamp != null ? o.stamp.w : 32, bh = o.stamp != null ? o.stamp.h : 32;
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.argb(56, 255, 150, 40));
+                    c.drawRect(bx, by, bx + bw, by + bh, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(2 / zoom);
+                    paint.setPathEffect(new DashPathEffect(new float[] { 6 / zoom, 4 / zoom }, 0));
+                    paint.setColor(Color.argb(242, 255, 150, 40));
+                    c.drawRect(bx, by, bx + bw, by + bh, paint);
+                    paint.setPathEffect(null);
+                }
+            }
+
+            // player marker: pulsing ring + arrow pointing the facing direction
+            float pulse = (SystemClock.uptimeMillis() % 1200) / 1200f;
+            float r = 14 / zoom * (1 + pulse * 0.8f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3 / zoom);
+            paint.setColor(Color.argb((int) (255 * (1 - pulse)), 255, 80, 80));
+            c.drawCircle(player[0], player[1], r, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.rgb(255, 80, 80));
+            float a = 12 / zoom, dir = player[2] != 0 ? -1 : 1;
+            arrow.reset();
+            arrow.moveTo(player[0] + dir * a, player[1]);
+            arrow.lineTo(player[0] - dir * a * 0.7f, player[1] - a * 0.8f);
+            arrow.lineTo(player[0] - dir * a * 0.3f, player[1]);
+            arrow.lineTo(player[0] - dir * a * 0.7f, player[1] + a * 0.8f);
+            arrow.close();
+            c.drawPath(arrow, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2 / zoom);
+            paint.setColor(Color.WHITE);
+            c.drawPath(arrow, paint);
+            c.restore();
+            postInvalidateOnAnimation(); // keep the marker pulsing
+        }
+    }
+}

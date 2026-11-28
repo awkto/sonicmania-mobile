@@ -148,6 +148,7 @@ public class RSDK extends GameActivity {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
 
             touchControls = new TouchControlsView(this, false, openSettings);
+            touchControls.setOpenMap(this::openMap);
             root.addView(touchControls, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
             this.setContentView(root);
@@ -158,6 +159,7 @@ public class RSDK extends GameActivity {
             frameLayout.addView(this.mSurfaceView);
             frameLayout.addView(loadingIcon);
             touchControls = new TouchControlsView(this, true, openSettings);
+            touchControls.setOpenMap(this::openMap);
             frameLayout.addView(touchControls);
             this.setContentView(frameLayout);
             frameLayout.requestFocus();
@@ -253,6 +255,34 @@ public class RSDK extends GameActivity {
     public static native void nativeOnTouch(int fingerID, int action, float x, float y);
     public static native void nativeSetTouchPad(int mask);
     public static native void nativeSetGameSpeed(int speed);
+    public static native boolean nativeMapPause(boolean pause);
+    public static native String nativeMapInfo();
+    public static native void nativeMapRender(int layer, int px, int py, int w, int h, int shift, int[] out);
+    public static native boolean nativeMapSprite(int slot, int[] out, int[] meta);
+    public static native void nativeMapBackdrop(int camX, int camY, int w, int h, int[] out);
+    public static native void nativeMapPlayer(int[] out);
+
+    // ---- in-game map overlay
+    private MapOverlayView mapOverlay;
+
+    private void openMap() {
+        if (mapOverlay != null)
+            return;
+        if (touchControls != null)
+            touchControls.release();
+        mapOverlay = new MapOverlayView(this, () -> mapOverlay = null);
+        ((android.view.ViewGroup) getWindow().getDecorView()).addView(mapOverlay,
+                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mapOverlay != null) {
+            mapOverlay.close();
+            return;
+        }
+        super.onBackPressed();
+    }
 
     // ---- file access for the engine (paths are relative to baseDir) ---------------------------
 
