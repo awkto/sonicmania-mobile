@@ -4,9 +4,12 @@
 'use strict';
 
 const PAD = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, A: 16, B: 32, X: 64, Y: 128, START: 256, SELECT: 512 };
+const GEAR = 1 << 30; // UI-only, opens settings, never sent to the engine
 
 class TouchControls {
-  constructor(canvas, layout, overlay, onMask) {
+  constructor(canvas, layout, overlay, onMask, onSettings) {
+    this.onSettings = onSettings;
+    this.haptics = true;
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
     this.cfg = layout[overlay ? 'landscape' : 'portrait'] || {};
@@ -48,6 +51,9 @@ class TouchControls {
     };
     this.selectRect = rect('select');
     this.startRect = rect('start');
+    this.gearX = this.f('settings', 'x', 0.07) * w;
+    this.gearY = this.f('settings', 'y', 0.08) * h;
+    this.gearR = this.f('settings', 'r', 0.045) * u;
     this.opacity = typeof this.cfg.opacity === 'number' ? this.cfg.opacity : this.overlay ? 0.45 : 1;
     this.draw();
   }
@@ -86,6 +92,7 @@ class TouchControls {
   }
 
   capture(x, y) {
+    if (Math.hypot(x - this.gearX, y - this.gearY) < this.gearR * 1.6) return { ctrl: 'none', mask: GEAR };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
     if (this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
@@ -109,14 +116,16 @@ class TouchControls {
         else if (p.ctrl === 'buttons') { const m = this.buttonsMask(x, y); if (m) p.mask = m; }
       }
     } else {
+      const p = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
+      if (p && p.mask === GEAR && e.type === 'pointerup' && this.onSettings) this.onSettings();
     }
     let m = 0;
     for (const p of this.pointers.values()) m |= p.mask;
     if (m !== this.mask) {
-      if ((m & ~this.mask) && navigator.vibrate) navigator.vibrate(8);
+      if (this.haptics && (m & ~this.mask) && navigator.vibrate) navigator.vibrate(8);
       this.mask = m;
-      this.onMask(m);
+      this.onMask(m & ~GEAR);
       this.draw();
     }
   }
@@ -169,6 +178,19 @@ class TouchControls {
       g.fillStyle = on ? this.col([255, 255, 255], 1) : this.col(tints[i], 1);
       g.fillText(names[i], bx, by);
     }
+    // settings gear
+    g.fillStyle = this.col(m & GEAR ? lit : base, 1);
+    g.beginPath(); g.arc(this.gearX, this.gearY, this.gearR, 0, Math.PI * 2); g.fill();
+    g.fillStyle = this.col(edge, 0.9);
+    const rOut = this.gearR * 0.68, tooth = this.gearR * 0.16;
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8;
+      g.beginPath(); g.arc(this.gearX + Math.cos(a) * rOut, this.gearY + Math.sin(a) * rOut, tooth, 0, Math.PI * 2); g.fill();
+    }
+    g.beginPath(); g.arc(this.gearX, this.gearY, rOut * 0.95, 0, Math.PI * 2); g.fill();
+    g.fillStyle = this.col(m & GEAR ? lit : base, 1);
+    g.beginPath(); g.arc(this.gearX, this.gearY, this.gearR * 0.3, 0, Math.PI * 2); g.fill();
+
     this.pill(this.selectRect, 'SELECT', m & PAD.SELECT, base, lit, edge);
     this.pill(this.startRect, 'START', m & PAD.START, base, lit, edge);
   }

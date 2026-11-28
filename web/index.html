@@ -31,7 +31,12 @@
 
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: rgba(0,0,0,.88); z-index: 10; padding: 16px; }
-  #overlay.hidden { display: none; }
+  #overlay.hidden, #settings.hidden { display: none; }
+  #settings { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.8); z-index: 11; padding: 16px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; }
+  .row select { background: #2a2a38; color: var(--fg); border: 0; border-radius: 8px; padding: 8px; font-size: 15px; }
+  .row input[type=checkbox] { width: 22px; height: 22px; }
   .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid #2a2a38;
     border-radius: 14px; padding: 20px; }
   .card h1 { font-size: 20px; margin: 0 0 8px; }
@@ -63,6 +68,17 @@
     <label class="btn" id="pick" hidden>Choose Data.rsdk<input type="file" id="file"></label>
     <button class="btn" id="play" hidden>Play</button>
     <button class="btn secondary" id="forget" hidden>Forget stored Data.rsdk</button>
+  </div>
+</div>
+<div id="settings" class="hidden">
+  <div class="card">
+    <h1>Settings</h1>
+    <label class="row">Layout
+      <select id="set-layout"><option value="portrait">Portrait (4:3 + controls)</option><option value="landscape">Landscape</option></select>
+    </label>
+    <label class="row"><span>Vibrate on press</span><input type="checkbox" id="set-haptics"></label>
+    <p>Changing layout reloads the page (progress is saved first).</p>
+    <button class="btn" id="set-close">Back to game</button>
   </div>
 </div>
 <div id="ver"></div>

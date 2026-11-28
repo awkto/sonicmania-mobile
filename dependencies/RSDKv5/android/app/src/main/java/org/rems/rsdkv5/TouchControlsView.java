@@ -30,7 +30,11 @@ public class TouchControlsView extends View {
     private static final int CTRL_NONE = 0, CTRL_DPAD = 1, CTRL_BUTTONS = 2;
 
     private final boolean overlay;
+    private final Runnable openSettings;
     private JSONObject cfg;
+    private boolean haptics = true;
+    private float gearX, gearY, gearR;
+    private static final int GEAR = 1 << 30; // UI-only pseudo button, never sent to the engine
 
     // resolved geometry in px
     private float dpadX, dpadY, dpadR, dpadDead;
@@ -47,9 +51,10 @@ public class TouchControlsView extends View {
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
 
-    public TouchControlsView(Context ctx, boolean overlay) {
+    public TouchControlsView(Context ctx, boolean overlay, Runnable openSettings) {
         super(ctx);
         this.overlay = overlay;
+        this.openSettings = openSettings;
         try (InputStream in = ctx.getAssets().open("controls_layout.json")) {
             byte[] buf = new byte[in.available()];
             int n = in.read(buf);
@@ -62,6 +67,7 @@ public class TouchControlsView extends View {
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.DEFAULT_BOLD);
         setHapticFeedbackEnabled(true);
+        reloadPrefs();
         if (!overlay)
             setBackgroundColor(Color.rgb(18, 18, 24));
     }
@@ -84,7 +90,10 @@ public class TouchControlsView extends View {
         btnR = f("abxy", "r", 0.075f) * u;
         setRect(selectRect, "select", w, h, u);
         setRect(startRect, "start", w, h, u);
-        opacity = (float) cfg.optDouble("opacity", overlay ? 0.45 : 1.0);
+        opacity = overlay ? Prefs.overlayOpacity(getContext()) / 100f : (float) cfg.optDouble("opacity", 1.0);
+        gearX = f("settings", "x", 0.07f) * w;
+        gearY = f("settings", "y", 0.08f) * h;
+        gearR = f("settings", "r", 0.045f) * u;
         stroke.setStrokeWidth(u * 0.006f);
     }
 
@@ -141,8 +150,17 @@ public class TouchControlsView extends View {
         return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
     }
 
+    public void reloadPrefs() {
+        haptics = Prefs.haptics(getContext());
+        if (getWidth() > 0)
+            onSizeChanged(getWidth(), getHeight(), 0, 0);
+        invalidate();
+    }
+
     /** Returns {control, mask} for a new touch. */
     private int[] capture(float x, float y) {
+        if (Math.hypot(x - gearX, y - gearY) < gearR * 1.6f)
+            return new int[] { CTRL_NONE, GEAR };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
             return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
@@ -179,9 +197,13 @@ public class TouchControlsView extends View {
                 }
                 break;
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_POINTER_UP:
+            case MotionEvent.ACTION_POINTER_UP: {
+                int[] p = pointers.get(e.getPointerId(idx));
                 pointers.remove(e.getPointerId(idx));
+                if (p != null && p[1] == GEAR && openSettings != null)
+                    openSettings.run();
                 break;
+            }
             case MotionEvent.ACTION_CANCEL:
                 pointers.clear();
                 break;
@@ -189,10 +211,10 @@ public class TouchControlsView extends View {
         int newMask = 0;
         for (int i = 0; i < pointers.size(); i++) newMask |= pointers.valueAt(i)[1];
         if (newMask != mask) {
-            if ((newMask & ~mask) != 0)
+            if (haptics && (newMask & ~mask) != 0)
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             mask = newMask;
-            RSDK.nativeSetTouchPad(mask);
+            RSDK.nativeSetTouchPad(mask & ~GEAR);
             invalidate();
         }
         return true;
@@ -255,9 +277,26 @@ public class TouchControlsView extends View {
             c.drawText(names[i], p[0], p[1] - (text.descent() + text.ascent()) / 2, text);
         }
 
+        drawGear(c, (mask & GEAR) != 0, base, lit, edge);
+
         // start / select pills
         drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
         drawPill(c, startRect, "START", (mask & START) != 0, base, lit, edge);
+    }
+
+    private void drawGear(Canvas c, boolean on, int base, int lit, int edge) {
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(gearX, gearY, gearR, fill);
+        fill.setColor(col(edge, 0.9f));
+        float rIn = gearR * 0.42f, rOut = gearR * 0.68f, tooth = gearR * 0.16f;
+        for (int i = 0; i < 8; i++) {
+            double a = Math.PI * 2 * i / 8;
+            float cx = gearX + (float) Math.cos(a) * rOut, cy = gearY + (float) Math.sin(a) * rOut;
+            c.drawCircle(cx, cy, tooth, fill);
+        }
+        c.drawCircle(gearX, gearY, rOut * 0.95f, fill);
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(gearX, gearY, rIn * 0.7f, fill);
     }
 
     private void drawPill(Canvas c, RectF r, String label, boolean on, int base, int lit, int edge) {

@@ -14,8 +14,8 @@ android {
         applicationId "dev.awkto.sonicmania"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 101
-        versionName "0.1.1"
+        versionCode 200
+        versionName "0.2.0"
         if(project.hasProperty("RETRO_DISABLE_PLUS"))
             autobuildFlag = true
         if(project.hasProperty("RETRO_REVISION"))
@@ -30,25 +30,6 @@ android {
             abiFilters.addAll(ABIFILTERS.split(';').collect{it as String})
         }
     }
-    // sonicmania-mobile: two variants that install side by side
-    flavorDimensions "orientation"
-    productFlavors {
-        portrait {
-            dimension "orientation"
-            applicationIdSuffix ".portrait"
-            resValue "string", "app_name", "Mania Portrait"
-            manifestPlaceholders = [screenOrientation: "portrait"]
-            buildConfigField "boolean", "PORTRAIT", "true"
-        }
-        landscape {
-            dimension "orientation"
-            applicationIdSuffix ".landscape"
-            resValue "string", "app_name", "Mania Landscape"
-            manifestPlaceholders = [screenOrientation: "sensorLandscape"]
-            buildConfigField "boolean", "PORTRAIT", "false"
-        }
-    }
-
     signingConfigs {
         release {
             storeFile file("../release-key.jks")

@@ -13,10 +13,6 @@
 
     <uses-feature android:name="android.hardware.type.pc" android:required="false"/>
 
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
 
     <uses-permission
     android:name="android.permission.BLUETOOTH"/>
@@ -46,7 +42,6 @@
             android:icon="@mipmap/ic_launcher"
             android:alwaysRetainTaskState="true"
             android:launchMode="singleInstance"
-            android:screenOrientation="${screenOrientation}"
             android:configChanges="orientation|keyboardHidden|screenSize"
 
             android:theme="@style/AppTheme">
@@ -58,6 +53,11 @@
 
             <meta-data android:name="android.app.lib_name" android:value="RetroEngine"/>
         </activity>
+
+        <activity android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Settings"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
 
         </application>
 

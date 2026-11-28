@@ -8,7 +8,10 @@
 const BUILD = '__BUILD__';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const layoutMode = params.get('layout') || (innerHeight >= innerWidth ? 'portrait' : 'landscape');
+const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+// default portrait; never follows device rotation (choose in settings)
+const layoutMode = params.get('layout') || store.get('layout', 'portrait');
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const portrait = layoutMode === 'portrait';
 
@@ -23,7 +26,8 @@ let controls = null;
 fetch(`layout.json?v=${BUILD}`).then((r) => r.json()).then((layout) => {
   controls = new TouchControls($('controls'), layout, !portrait, (m) => {
     if (window.Module && Module._web_set_touchpad) Module._web_set_touchpad(m);
-  });
+  }, openSettings);
+  controls.haptics = store.get('haptics', '1') === '1';
 }).catch((e) => console.error('layout.json', e));
 addEventListener('blur', () => controls && controls.release());
 document.addEventListener('visibilitychange', () => { if (document.hidden && controls) controls.release(); });
@@ -146,6 +150,24 @@ $('play').addEventListener('click', async () => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
   addEventListener('pagehide', persist);
   Module.callMain([]);
+});
+
+// ---- settings panel -------------------------------------------------------------------------
+function openSettings() {
+  if (controls) controls.release();
+  $('set-layout').value = layoutMode;
+  $('set-haptics').checked = store.get('haptics', '1') === '1';
+  $('settings').classList.remove('hidden');
+}
+$('set-close').addEventListener('click', () => $('settings').classList.add('hidden'));
+$('set-haptics').addEventListener('change', (e) => {
+  store.set('haptics', e.target.checked ? '1' : '0');
+  if (controls) controls.haptics = e.target.checked;
+});
+$('set-layout').addEventListener('change', async (e) => {
+  store.set('layout', e.target.value);
+  await persist();
+  location.href = location.pathname; // reload in the new layout (saves are synced first)
 });
 
 init().catch((e) => status(`Startup failed: ${e.message || e}`));

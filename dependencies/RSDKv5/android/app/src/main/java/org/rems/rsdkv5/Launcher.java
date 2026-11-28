@@ -1,255 +1,119 @@
 package org.rems.rsdkv5;
 
-import android.app.Activity;
-import android.app.ActivityManager;
-import android.content.Context;
 import android.content.Intent;
-import android.content.UriPermission;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.CountDownTimer;
-import android.provider.DocumentsContract;
-import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.documentfile.provider.DocumentFile;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.util.concurrent.TimeUnit;
-
+/**
+ * sonicmania-mobile launcher: if Data.rsdk is already in the app's game folder, go straight
+ * into the game. Otherwise ask the user to locate it once and copy it in.
+ */
 public class Launcher extends AppCompatActivity {
-
-    private static final int RSDK_VER = 5;
-    private static Uri basePath = null;
-
-    public static Launcher instance = null;
-
-    private static File basePathStore;
-
-    private static ActivityResultLauncher<Intent> folderLauncher = null;
-    private static ActivityResultLauncher<Intent> gameLauncher = null;
-
-    private static int takeFlags = (Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
-            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    private TextView status;
+    private ProgressBar progress;
+    private Button pick;
+    private ActivityResultLauncher<String[]> picker;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        basePathStore = new File(getFilesDir(), "basePathStore");
+        if (Prefs.hasData(this)) {
+            startGame();
+            return;
+        }
 
-        folderLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                        basePath = result.getData().getData();
-                    }
-                    try {
-                        Log.i("hi", String.format("%d", getContentResolver().openInputStream(
-                                DocumentFile.fromTreeUri(this, basePath).findFile("Settings.ini").getUri()).read()));
-                    } catch (FileNotFoundException e) {
-                        e.printStackTrace();
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                    startGame(true);
-                });
+        picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
+        setContentView(buildUi());
+    }
 
-        gameLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    quit(0);
-                });
+    private int dp(float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
 
-        boolean canRun = true;
+    private LinearLayout buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(28), dp(28), dp(28), dp(28));
+        root.setBackgroundColor(Color.rgb(18, 18, 24));
 
-        if (RSDK_VER == 5) {
-            if (((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE))
-                    .getDeviceConfigurationInfo().reqGlEsVersion < 0x20000) {
-                canRun = false;
-                new AlertDialog.Builder(this)
-                        .setTitle("GLES 2.0 unsupported")
-                        .setMessage("This device does not support GLES 2.0, which is required for running RSDKv5.")
-                        .setNegativeButton("OK", (dialog, i) -> {
-                            dialog.cancel();
-                            quit(2);
-                        })
-                        .setCancelable(false)
-                        .show();
+        TextView title = new TextView(this);
+        title.setText("Mania Mobile");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(26);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
+
+        TextView info = new TextView(this);
+        info.setText("Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); after that the game starts directly.");
+        info.setTextColor(Color.rgb(170, 170, 190));
+        info.setTextSize(15);
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(0, dp(14), 0, dp(20));
+        root.addView(info);
+
+        pick = new Button(this);
+        pick.setText("Locate Data.rsdk");
+        pick.setOnClickListener(v -> picker.launch(new String[] { "*/*" }));
+        root.addView(pick, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(24));
+        lp.topMargin = dp(16);
+        root.addView(progress, lp);
+
+        status = new TextView(this);
+        status.setTextColor(Color.rgb(170, 170, 190));
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(10), 0, 0);
+        root.addView(status);
+        return root;
+    }
+
+    private void onPicked(Uri uri) {
+        if (uri == null)
+            return;
+        pick.setEnabled(false);
+        progress.setVisibility(android.view.View.VISIBLE);
+        progress.setProgress(0);
+        status.setText("Copying Data.rsdk…");
+        DataImporter.importAsync(this, uri, new DataImporter.Listener() {
+            @Override
+            public void onProgress(int percent) {
+                progress.setProgress(percent);
+                status.setText("Copying Data.rsdk… " + percent + "%");
             }
-        }
 
-        if (canRun)
-            startGame(false);
-    }
-
-    private void quit(int code) {
-        finishAffinity();
-        System.exit(code);
-    }
-
-    static class DialogTimer extends CountDownTimer {
-        public AlertDialog alert;
-
-        public DialogTimer(long millisInFuture, long countDownInterval) {
-            super(millisInFuture, countDownInterval);
-        }
-
-        @Override
-        public void onTick(long l) {
-            alert.setMessage(String.format(
-                    "Game will start in %s in %d seconds...",
-                    basePath.getPath(),
-                    TimeUnit.MILLISECONDS.toSeconds(l) + 1));
-        }
-
-        @Override
-        public void onFinish() {
-            alert.getButton(AlertDialog.BUTTON_POSITIVE).callOnClick();
-        }
-    }
-
-    public static Uri refreshStore() {
-        if (basePathStore.exists() && basePath == null) {
-            try {
-                BufferedReader reader = new BufferedReader(new FileReader(basePathStore));
-                String uri = reader.readLine();
-                if (uri != null) {
-                    basePath = Uri.parse(uri);
-                }
-                reader.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-
-        if (basePath != null) {
-            try {
-                FileWriter writer = new FileWriter(basePathStore);
-                writer.write(basePath.toString() + "\n");
-                writer.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-        return basePath;
-    }
-
-    private void startGame(boolean fromPicker) {
-
-        refreshStore();
-
-        boolean found = false;
-        if (basePath != null) {
-            for (UriPermission uriPermission : getContentResolver().getPersistedUriPermissions()) {
-                if (uriPermission.getUri().toString().matches(basePath.toString())) {
-                    found = true;
-                    break;
+            @Override
+            public void onDone(String error) {
+                progress.setVisibility(android.view.View.GONE);
+                pick.setEnabled(true);
+                if (error != null) {
+                    status.setText(error);
+                } else {
+                    startGame();
                 }
             }
-        }
-
-        if (!found && !fromPicker) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Path confirmation")
-                    .setMessage(basePath != null ? "Please reconfirm the path the game should run in."
-                            : "Please set the path the game should run in.")
-                    .setPositiveButton("OK", (dialog, i) -> {
-                        folderPicker();
-                    })
-                    .setNegativeButton("Cancel", (dialog, i) -> {
-                        dialog.cancel();
-                        quit(3);
-                    })
-                    .setCancelable(false)
-                    .show();
-        } else {
-            AlertDialog baseAlert = null;
-
-            DialogTimer timer = new DialogTimer(5000, 100);
-
-            baseAlert = new AlertDialog.Builder(this)
-                    .setTitle("Game starting")
-                    .setMessage("Game will start in...")
-                    .setPositiveButton("Start", (dialog, i) -> {
-                        timer.cancel();
-                        // String p = Environment.getExternalStorageDirectory().getAbsolutePath() + "/"
-                        // + basePath;
-                        try {
-                            if (DocumentFile.fromTreeUri(this, basePath).findFile(".nomedia") == null)
-                                createFile(".nomedia");
-                        } catch (Exception e) {
-                        }
-
-                        Intent intent = new Intent(this, RSDK.class);
-                        intent.setData(basePath);
-                        intent.setFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                        grantUriPermission(getApplicationContext().getPackageName() + ".RSDK", basePath,
-                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
-                                        Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-
-                        getContentResolver().takePersistableUriPermission(basePath, takeFlags);
-
-                        instance = this;
-
-                        gameLauncher.launch(intent);
-                    })
-                    .setNeutralButton("Change Path", (dialog, i) -> {
-                        timer.cancel();
-                        getContentResolver().releasePersistableUriPermission(basePath, takeFlags);
-                        folderPicker();
-                    })
-                    .create();
-
-            timer.alert = baseAlert;
-            baseAlert.setOnShowListener(dialog -> timer.start());
-
-            baseAlert.show();
-        }
+        });
     }
 
-    private void folderPicker() {
-        refreshStore();
-        folderLauncher.launch(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                        .putExtra(DocumentsContract.EXTRA_INITIAL_URI, basePath)
-                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION));
+    private void startGame() {
+        startActivity(new Intent(this, RSDK.class));
+        finish();
     }
-
-    public Uri createFile(String filename) throws FileNotFoundException {
-
-        DocumentFile path = DocumentFile.fromTreeUri(getApplicationContext(), basePath);
-        while (filename.indexOf('/') != -1) {
-            String sub = filename.substring(0, filename.indexOf('/'));
-            if (!sub.isEmpty()) {
-                DocumentFile find = path.findFile(sub);
-                if (find == null)
-                    path = path.createDirectory(sub);
-                else
-                    path = find;    
-            }
-            filename = filename.substring(filename.indexOf('/') + 1);
-        }
-
-        DocumentFile find = path.findFile(filename);
-        if (find == null)
-            return path.createFile("application/octet-stream", filename).getUri();
-        else
-            return find.getUri();
-    }
-
 }

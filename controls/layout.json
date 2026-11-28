@@ -1,18 +1,68 @@
 {
   "_doc": "Shared on-screen control layout for the Android app and the web build. x is a fraction of the panel width, y a fraction of the panel height, sizes (r, spread, w, h) are fractions of min(panel width, panel height). portrait = the panel under the 4:3 game; landscape = a full-screen overlay.",
-  "version": 1,
+  "version": 2,
   "portrait": {
-    "dpad":   { "x": 0.25, "y": 0.58, "r": 0.20, "deadzone": 0.22 },
-    "abxy":   { "x": 0.75, "y": 0.58, "spread": 0.115, "r": 0.075 },
-    "select": { "x": 0.38, "y": 0.10, "w": 0.16, "h": 0.055 },
-    "start":  { "x": 0.62, "y": 0.10, "w": 0.16, "h": 0.055 },
-    "opacity": 1.0
+    "dpad": {
+      "x": 0.25,
+      "y": 0.58,
+      "r": 0.2,
+      "deadzone": 0.22
+    },
+    "abxy": {
+      "x": 0.75,
+      "y": 0.58,
+      "spread": 0.115,
+      "r": 0.075
+    },
+    "select": {
+      "x": 0.38,
+      "y": 0.1,
+      "w": 0.16,
+      "h": 0.055
+    },
+    "start": {
+      "x": 0.62,
+      "y": 0.1,
+      "w": 0.16,
+      "h": 0.055
+    },
+    "opacity": 1.0,
+    "settings": {
+      "x": 0.07,
+      "y": 0.08,
+      "r": 0.045
+    }
   },
   "landscape": {
-    "dpad":   { "x": 0.13, "y": 0.68, "r": 0.20, "deadzone": 0.22 },
-    "abxy":   { "x": 0.87, "y": 0.68, "spread": 0.12, "r": 0.075 },
-    "select": { "x": 0.42, "y": 0.93, "w": 0.14, "h": 0.06 },
-    "start":  { "x": 0.58, "y": 0.93, "w": 0.14, "h": 0.06 },
-    "opacity": 0.45
+    "dpad": {
+      "x": 0.13,
+      "y": 0.68,
+      "r": 0.2,
+      "deadzone": 0.22
+    },
+    "abxy": {
+      "x": 0.87,
+      "y": 0.68,
+      "spread": 0.12,
+      "r": 0.075
+    },
+    "select": {
+      "x": 0.42,
+      "y": 0.93,
+      "w": 0.14,
+      "h": 0.06
+    },
+    "start": {
+      "x": 0.58,
+      "y": 0.93,
+      "w": 0.14,
+      "h": 0.06
+    },
+    "opacity": 0.45,
+    "settings": {
+      "x": 0.035,
+      "y": 0.08,
+      "r": 0.045
+    }
   }
 }
