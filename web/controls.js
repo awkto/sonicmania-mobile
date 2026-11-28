@@ -5,7 +5,7 @@
 
 const PAD = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, A: 16, B: 32, X: 64, Y: 128, START: 256, SELECT: 512 };
 const GEAR = 1 << 30; // UI-only, opens settings, never sent to the engine
-const FF = 1 << 29;   // UI-only, fast-forward toggle
+const FF = 1 << 29;   // UI-only, fast-forward while held
 const UI_BITS = GEAR | FF;
 
 class TouchControls {
@@ -128,7 +128,6 @@ class TouchControls {
       const p = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
       if (p && p.mask === GEAR && e.type === 'pointerup' && this.onSettings) this.onSettings();
-      if (p && p.mask === FF && e.type === 'pointerup') { this.ffOn = !this.ffOn; this.applySpeed(); this.draw(); }
     }
     let m = 0;
     for (const p of this.pointers.values()) m |= p.mask;
@@ -136,6 +135,8 @@ class TouchControls {
       if (this.haptics && (m & ~this.mask) && navigator.vibrate) navigator.vibrate(8);
       this.mask = m;
       this.onMask(m & ~UI_BITS);
+      const ff = (m & FF) !== 0;
+      if (ff !== this.ffOn) { this.ffOn = ff; this.applySpeed(); }
       this.draw();
     }
   }
@@ -146,6 +147,7 @@ class TouchControls {
     this.pointers.clear();
     this.mask = 0;
     this.onMask(0);
+    if (this.ffOn) { this.ffOn = false; this.applySpeed(); }
     this.draw();
   }
 

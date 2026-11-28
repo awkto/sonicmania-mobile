@@ -60,9 +60,12 @@ public class MapOverlayView extends FrameLayout {
     private Bitmap backdrop;
     private final int[] player = new int[4];
     private Stamp ringStamp;
+    private Stamp playerStamp; // player as drawn by the game at the moment the map opened
 
     // --- view state (world px at viewport top-left, zoom = screen px per world px)
     private float camX, camY, zoom = 1f;
+    private float flingVX, flingVY; // world px per second, decays with friction
+    private long flingLast;
     private boolean ready = false;
 
     // --- chunk cache (LRU by access order); rendering happens on the worker thread
@@ -77,6 +80,8 @@ public class MapOverlayView extends FrameLayout {
     private final Paint bmpPaint = new Paint();
     private final MapCanvas canvasView;
     private final TextView status;
+    private final LinearLayout topBar;
+    private final LinearLayout menu;
     private final Listener listener;
     private final ScaleGestureDetector scaler;
     private final GestureDetector gestures;
@@ -99,8 +104,6 @@ public class MapOverlayView extends FrameLayout {
 
         canvasView = new MapCanvas(ctx);
         addView(canvasView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        addView(buildBar(ctx), new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
-
         status = new TextView(ctx);
         status.setTextColor(Color.rgb(170, 170, 190));
         status.setTextSize(12);
@@ -110,6 +113,34 @@ public class MapOverlayView extends FrameLayout {
         LayoutParams sl = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
         sl.setMargins(dp(8), 0, 0, dp(8));
         addView(status, sl);
+
+        topBar = buildTopBar(ctx);
+        addView(topBar, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        menu = buildMenu(ctx);
+        menu.setVisibility(GONE);
+        addView(menu, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
+
+        // keep the bar clear of the status bar / camera cutout (and the status text above the nav bar)
+        setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0, bottom = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets in = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                top = in.top;
+                bottom = in.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            topBar.setPadding(dp(6), top + dp(4), dp(6), dp(4));
+            ((LayoutParams) menu.getLayoutParams()).topMargin = top + dp(52);
+            ((LayoutParams) status.getLayoutParams()).bottomMargin = bottom + dp(8);
+            menu.requestLayout();
+            status.requestLayout();
+            return insets;
+        });
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+
 
         scaler = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
@@ -123,6 +154,22 @@ public class MapOverlayView extends FrameLayout {
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
                 camX += dx / zoom;
                 camY += dy / zoom;
+                canvasView.invalidate();
+                return true;
+            }
+
+            @Override
+            public boolean onDown(MotionEvent e) {
+                flingVX = flingVY = 0; // touching stops a glide
+                if (menu.getVisibility() == VISIBLE) menu.setVisibility(GONE);
+                return true;
+            }
+
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                flingVX = -vx / zoom;
+                flingVY = -vy / zoom;
+                flingLast = SystemClock.uptimeMillis();
                 canvasView.invalidate();
                 return true;
             }
@@ -170,33 +217,51 @@ public class MapOverlayView extends FrameLayout {
         return "gimmicks";
     }
 
-    private View buildBar(Context ctx) {
+    private LinearLayout buildTopBar(Context ctx) {
         LinearLayout bar = new LinearLayout(ctx);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(Color.argb(235, 21, 21, 29));
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bar.setBackgroundColor(Color.argb(200, 21, 21, 29));
+        bar.setPadding(dp(6), dp(4), dp(6), dp(4));
         bar.setGravity(Gravity.CENTER_VERTICAL);
 
-        HorizontalScrollView scroll = new HorizontalScrollView(ctx);
-        scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = new LinearLayout(ctx);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        String[][] labels = { { "special", "Special" }, { "breakable", "Breakables" }, { "gimmicks", "Gimmicks" }, { "enemies", "Enemies" }, { "rings", "Rings" } };
-        for (String[] l : labels) chips.addView(chip(ctx, l[1], l[0]));
-        TextView me = chip(ctx, "Find me", null);
-        me.setOnClickListener(v -> centerOnPlayer());
-        chips.addView(me);
-        scroll.addView(chips);
-        bar.addView(scroll, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView burger = iconButton(ctx, "☰");
+        burger.setOnClickListener(v -> menu.setVisibility(menu.getVisibility() == VISIBLE ? GONE : VISIBLE));
+        bar.addView(burger, new LinearLayout.LayoutParams(dp(48), dp(44)));
 
-        TextView close = new TextView(ctx);
-        close.setText("✕");
-        close.setTextSize(22);
-        close.setTextColor(Color.WHITE);
-        close.setGravity(Gravity.CENTER);
+        TextView title = new TextView(ctx);
+        title.setText("Map");
+        title.setTextColor(Color.rgb(200, 200, 220));
+        title.setTextSize(16);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(title, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        TextView close = iconButton(ctx, "✕");
         close.setOnClickListener(v -> close());
-        bar.addView(close, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        bar.addView(close, new LinearLayout.LayoutParams(dp(48), dp(44)));
         return bar;
+    }
+
+    private TextView iconButton(Context ctx, String glyph) {
+        TextView t = new TextView(ctx);
+        t.setText(glyph);
+        t.setTextSize(22);
+        t.setTextColor(Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    /** burger dropdown: object group toggles + "Find me" */
+    private LinearLayout buildMenu(Context ctx) {
+        LinearLayout m = new LinearLayout(ctx);
+        m.setOrientation(LinearLayout.VERTICAL);
+        m.setBackgroundColor(Color.argb(240, 21, 21, 29));
+        m.setPadding(dp(8), dp(8), dp(8), dp(8));
+        String[][] labels = { { "special", "Special rings" }, { "breakable", "Breakables" }, { "gimmicks", "Gimmicks" }, { "enemies", "Enemies" }, { "rings", "Rings" } };
+        for (String[] l : labels) m.addView(chip(ctx, l[1], l[0]));
+        TextView me = chip(ctx, "Find me", null);
+        me.setOnClickListener(v -> { m.setVisibility(GONE); flingVX = flingVY = 0; centerOnPlayer(); });
+        m.addView(me);
+        return m;
     }
 
     private TextView chip(Context ctx, String text, String key) {
@@ -204,8 +269,9 @@ public class MapOverlayView extends FrameLayout {
         t.setText(text);
         t.setTextSize(13);
         t.setPadding(dp(10), dp(6), dp(10), dp(6));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(6);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(170), LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(6);
+        t.setPadding(dp(12), dp(10), dp(12), dp(10));
         t.setLayoutParams(lp);
         Runnable style = () -> {
             boolean on = key == null || Boolean.TRUE.equals(show.get(key));
@@ -268,6 +334,16 @@ public class MapOverlayView extends FrameLayout {
                 return;
             }
             RSDK.nativeMapPlayer(player);
+            {
+                int[] pbuf = new int[512 * 240];
+                int[] pm = new int[7];
+                if (player[3] != 0 && RSDK.nativeMapSprite(0, pbuf, pm)) {
+                    Stamp ps = new Stamp();
+                    ps.ox = pm[0]; ps.oy = pm[1]; ps.w = pm[2]; ps.h = pm[3];
+                    ps.bmp = Bitmap.createBitmap(pbuf, 0, ps.w, ps.w, ps.h, Bitmap.Config.ARGB_8888);
+                    ui.post(() -> playerStamp = ps);
+                }
+            }
 
             int[] back = new int[BACK_W * BACK_H];
             RSDK.nativeMapBackdrop(player[0] - BACK_W / 2, player[1] - BACK_H / 2, BACK_W, BACK_H, back);
@@ -350,6 +426,18 @@ public class MapOverlayView extends FrameLayout {
     }
 
     @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP) {
+                if (menu.getVisibility() == VISIBLE) menu.setVisibility(GONE);
+                else close();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent e) {
         scaler.onTouchEvent(e);
         if (!scaler.isInProgress()) gestures.onTouchEvent(e);
@@ -398,6 +486,19 @@ public class MapOverlayView extends FrameLayout {
         protected void onDraw(Canvas c) {
             int vw = getWidth(), vh = getHeight();
             if (!ready) return;
+
+            // momentum: glide after a fling, exponential friction
+            if (flingVX != 0 || flingVY != 0) {
+                long now = SystemClock.uptimeMillis();
+                float dt = Math.min(0.05f, (now - flingLast) / 1000f);
+                flingLast = now;
+                camX += flingVX * dt;
+                camY += flingVY * dt;
+                float decay = (float) Math.exp(-3.2 * dt);
+                flingVX *= decay;
+                flingVY *= decay;
+                if (Math.abs(flingVX) * zoom < 20 && Math.abs(flingVY) * zoom < 20) flingVX = flingVY = 0;
+            }
 
             if (backdrop != null) {
                 float k = Math.max(vw / (float) BACK_W, vh / (float) BACK_H);
@@ -466,27 +567,32 @@ public class MapOverlayView extends FrameLayout {
                 }
             }
 
-            // player marker: pulsing ring + arrow pointing the facing direction
+            // player: pulsing highlight ring, then the player exactly as the game drew it when the map
+            // opened (pose + facing); a simple arrow only if that capture failed
             float pulse = (SystemClock.uptimeMillis() % 1200) / 1200f;
-            float r = 14 / zoom * (1 + pulse * 0.8f);
+            float r = Math.max(22, 18 / zoom) * (1 + pulse * 0.6f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(3 / zoom);
-            paint.setColor(Color.argb((int) (255 * (1 - pulse)), 255, 80, 80));
+            paint.setColor(Color.argb((int) (255 * (1 - pulse)), 255, 220, 80));
             c.drawCircle(player[0], player[1], r, paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.rgb(255, 80, 80));
-            float a = 12 / zoom, dir = player[2] != 0 ? -1 : 1;
-            arrow.reset();
-            arrow.moveTo(player[0] + dir * a, player[1]);
-            arrow.lineTo(player[0] - dir * a * 0.7f, player[1] - a * 0.8f);
-            arrow.lineTo(player[0] - dir * a * 0.3f, player[1]);
-            arrow.lineTo(player[0] - dir * a * 0.7f, player[1] + a * 0.8f);
-            arrow.close();
-            c.drawPath(arrow, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2 / zoom);
-            paint.setColor(Color.WHITE);
-            c.drawPath(arrow, paint);
+            if (playerStamp != null) {
+                // keep him visible when zoomed far out
+                float k = Math.max(1f, 0.5f / zoom);
+                rect.set(player[0] + playerStamp.ox * k, player[1] + playerStamp.oy * k,
+                         player[0] + (playerStamp.ox + playerStamp.w) * k, player[1] + (playerStamp.oy + playerStamp.h) * k);
+                c.drawBitmap(playerStamp.bmp, null, rect, sp);
+            } else {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.rgb(255, 80, 80));
+                float a = 12 / zoom, dir = player[2] != 0 ? -1 : 1;
+                arrow.reset();
+                arrow.moveTo(player[0] + dir * a, player[1]);
+                arrow.lineTo(player[0] - dir * a * 0.7f, player[1] - a * 0.8f);
+                arrow.lineTo(player[0] - dir * a * 0.3f, player[1]);
+                arrow.lineTo(player[0] - dir * a * 0.7f, player[1] + a * 0.8f);
+                arrow.close();
+                c.drawPath(arrow, paint);
+            }
             c.restore();
             postInvalidateOnAnimation(); // keep the marker pulsing
         }

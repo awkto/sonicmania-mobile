@@ -35,7 +35,7 @@ public class TouchControlsView extends View {
     private boolean haptics = true;
     private float gearX, gearY, gearR;
     private static final int GEAR = 1 << 30; // UI-only pseudo button, never sent to the engine
-    private static final int FF = 1 << 29;   // UI-only: fast-forward toggle
+    private static final int FF = 1 << 29;   // UI-only: fast-forward while held
     private static final int MAPBTN = 1 << 28; // UI-only: opens the level map overlay
     private static final int UI_BITS = GEAR | FF | MAPBTN;
     private float mapX, mapY, mapR;
@@ -169,7 +169,6 @@ public class TouchControlsView extends View {
     public void reloadPrefs() {
         haptics = Prefs.haptics(getContext());
         ffSpeed = Prefs.ffSpeed(getContext());
-        RSDK.nativeSetGameSpeed(ffOn ? ffSpeed : 1);
         if (getWidth() > 0)
             onSizeChanged(getWidth(), getHeight(), 0, 0);
         invalidate();
@@ -226,11 +225,7 @@ public class TouchControlsView extends View {
                     openSettings.run();
                 if (p != null && p[1] == MAPBTN && openMap != null)
                     openMap.run();
-                if (p != null && p[1] == FF) {
-                    ffOn = !ffOn;
-                    RSDK.nativeSetGameSpeed(ffOn ? ffSpeed : 1);
-                    invalidate();
-                }
+
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
@@ -244,6 +239,11 @@ public class TouchControlsView extends View {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             mask = newMask;
             RSDK.nativeSetTouchPad(mask & ~UI_BITS);
+            boolean ff = (mask & FF) != 0;
+            if (ff != ffOn) {
+                ffOn = ff;
+                RSDK.nativeSetGameSpeed(ffOn ? ffSpeed : 1);
+            }
             invalidate();
         }
         return true;
@@ -253,6 +253,10 @@ public class TouchControlsView extends View {
         pointers.clear();
         mask = 0;
         RSDK.nativeSetTouchPad(0);
+        if (ffOn) {
+            ffOn = false;
+            RSDK.nativeSetGameSpeed(1);
+        }
         invalidate();
     }
 

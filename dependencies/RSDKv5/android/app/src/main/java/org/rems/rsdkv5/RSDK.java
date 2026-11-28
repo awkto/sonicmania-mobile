@@ -273,6 +273,19 @@ public class RSDK extends GameActivity {
         mapOverlay = new MapOverlayView(this, () -> mapOverlay = null);
         ((android.view.ViewGroup) getWindow().getDecorView()).addView(mapOverlay,
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mapOverlay.requestFocus();
+        mapOverlay.requestApplyInsets();
+    }
+
+    // Back closes the map. GameActivity forwards keys to native code first, so catch it here.
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (mapOverlay != null && e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP)
+                mapOverlay.close();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     @Override
