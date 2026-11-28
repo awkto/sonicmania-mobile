@@ -139,6 +139,10 @@ enum GameRegions {
 #elif defined __SWITCH__
 #define RETRO_PLATFORM   (RETRO_SWITCH)
 #define RETRO_DEVICETYPE (RETRO_STANDARD)
+#elif defined __EMSCRIPTEN__
+// sonicmania-mobile: web build reuses the Linux + SDL2 code paths
+#define RETRO_PLATFORM   (RETRO_LINUX)
+#define RETRO_DEVICETYPE (RETRO_MOBILE)
 #elif defined __linux__
 #define RETRO_PLATFORM   (RETRO_LINUX)
 #define RETRO_DEVICETYPE (RETRO_STANDARD)
@@ -196,6 +200,12 @@ enum GameRegions {
 #define RETRO_INPUTDEVICE_SDL2   (0)
 #define RETRO_INPUTDEVICE_GLFW   (0)
 #define RETRO_INPUTDEVICE_PDBOAT (0)
+// sonicmania-mobile: on-screen touch controls (enabled for Android and web below)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#define RETRO_INPUTDEVICE_TOUCHPAD (1)
+#else
+#define RETRO_INPUTDEVICE_TOUCHPAD (0)
+#endif
 
 // ============================
 // USER CORE BACKENDS

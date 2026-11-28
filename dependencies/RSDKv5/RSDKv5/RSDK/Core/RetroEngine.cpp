@@ -1,3 +1,6 @@
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "RSDK/Core/RetroEngine.hpp"
 
 using namespace RSDK;
@@ -108,6 +111,10 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
     RenderDevice::InitFPSCap();
 
     while (RenderDevice::isRunning) {
+#ifdef __EMSCRIPTEN__
+        // sonicmania-mobile: hand control back to the browser every iteration (ASYNCIFY)
+        emscripten_sleep(0);
+#endif
         RenderDevice::ProcessEvents();
 
         if (!RenderDevice::isRunning)

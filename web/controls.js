@@ -1,0 +1,196 @@
+// sonicmania-mobile: on-screen gamepad for the web build.
+// Same layout file and hit-testing rules as the Android TouchControlsView (controls/layout.json).
+// Writes a button bitmask into the engine via Module._web_set_touchpad (TouchPadInputDevice).
+'use strict';
+
+const PAD = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, A: 16, B: 32, X: 64, Y: 128, START: 256, SELECT: 512 };
+
+class TouchControls {
+  constructor(canvas, layout, overlay, onMask) {
+    this.c = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.cfg = layout[overlay ? 'landscape' : 'portrait'] || {};
+    this.overlay = overlay;
+    this.onMask = onMask;
+    this.pointers = new Map(); // pointerId -> {ctrl, mask}
+    this.mask = 0;
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'])
+      canvas.addEventListener(ev, (e) => this.onPointer(e), { passive: false });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resize();
+  }
+
+  f(obj, key, def) {
+    const o = this.cfg[obj];
+    return o && typeof o[key] === 'number' ? o[key] : def;
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = this.c.getBoundingClientRect();
+    this.c.width = Math.max(1, Math.round(r.width * dpr));
+    this.c.height = Math.max(1, Math.round(r.height * dpr));
+    this.scale = dpr;
+    const w = this.c.width, h = this.c.height, u = Math.min(w, h);
+    this.dpadX = this.f('dpad', 'x', 0.25) * w;
+    this.dpadY = this.f('dpad', 'y', 0.6) * h;
+    this.dpadR = this.f('dpad', 'r', 0.2) * u;
+    this.dpadDead = this.f('dpad', 'deadzone', 0.22) * this.dpadR;
+    this.abxyX = this.f('abxy', 'x', 0.75) * w;
+    this.abxyY = this.f('abxy', 'y', 0.6) * h;
+    this.spread = this.f('abxy', 'spread', 0.115) * u;
+    this.btnR = this.f('abxy', 'r', 0.075) * u;
+    const rect = (name) => {
+      const cx = this.f(name, 'x', 0.5) * w, cy = this.f(name, 'y', 0.1) * h;
+      const hw = (this.f(name, 'w', 0.15) * u) / 2, hh = (this.f(name, 'h', 0.05) * u) / 2;
+      return { l: cx - hw, t: cy - hh, r: cx + hw, b: cy + hh };
+    };
+    this.selectRect = rect('select');
+    this.startRect = rect('start');
+    this.opacity = typeof this.cfg.opacity === 'number' ? this.cfg.opacity : this.overlay ? 0.45 : 1;
+    this.draw();
+  }
+
+  // ---- hit testing (mirrors TouchControlsView.java) ----
+  dpadMask(x, y) {
+    const dx = x - this.dpadX, dy = y - this.dpadY;
+    if (dx * dx + dy * dy < this.dpadDead * this.dpadDead) return 0;
+    let ang = (Math.atan2(-dy, dx) * 180) / Math.PI;
+    if (ang < 0) ang += 360;
+    const sector = Math.floor(((ang + 22.5) % 360) / 45);
+    return [PAD.RIGHT, PAD.RIGHT | PAD.UP, PAD.UP, PAD.UP | PAD.LEFT, PAD.LEFT, PAD.LEFT | PAD.DOWN, PAD.DOWN, PAD.DOWN | PAD.RIGHT][sector];
+  }
+
+  buttonPos(bit) {
+    const s = this.spread;
+    if (bit === PAD.A) return [this.abxyX, this.abxyY + s];
+    if (bit === PAD.B) return [this.abxyX + s, this.abxyY];
+    if (bit === PAD.X) return [this.abxyX - s, this.abxyY];
+    return [this.abxyX, this.abxyY - s];
+  }
+
+  buttonsMask(x, y) {
+    let best = 0, bestD = this.btnR * 1.45;
+    for (const bit of [PAD.A, PAD.B, PAD.X, PAD.Y]) {
+      const [bx, by] = this.buttonPos(bit);
+      const d = Math.hypot(x - bx, y - by);
+      if (d < bestD) { bestD = d; best = bit; }
+    }
+    return best;
+  }
+
+  inRect(r, x, y) {
+    const pad = (r.b - r.t) * 0.6;
+    return x >= r.l - pad && x <= r.r + pad && y >= r.t - pad && y <= r.b + pad;
+  }
+
+  capture(x, y) {
+    if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
+    if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
+    if (this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
+    if (Math.hypot(x - this.abxyX, y - this.abxyY) < this.spread + this.btnR * 1.6) return { ctrl: 'buttons', mask: this.buttonsMask(x, y) };
+    if (!this.overlay && x < this.c.width / 2) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
+    if (!this.overlay) return { ctrl: 'buttons', mask: PAD.A };
+    return { ctrl: 'none', mask: 0 };
+  }
+
+  onPointer(e) {
+    e.preventDefault();
+    const r = this.c.getBoundingClientRect();
+    const x = (e.clientX - r.left) * this.scale, y = (e.clientY - r.top) * this.scale;
+    if (e.type === 'pointerdown') {
+      this.c.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, this.capture(x, y));
+    } else if (e.type === 'pointermove') {
+      const p = this.pointers.get(e.pointerId);
+      if (p) {
+        if (p.ctrl === 'dpad') p.mask = this.dpadMask(x, y);
+        else if (p.ctrl === 'buttons') { const m = this.buttonsMask(x, y); if (m) p.mask = m; }
+      }
+    } else {
+      this.pointers.delete(e.pointerId);
+    }
+    let m = 0;
+    for (const p of this.pointers.values()) m |= p.mask;
+    if (m !== this.mask) {
+      if ((m & ~this.mask) && navigator.vibrate) navigator.vibrate(8);
+      this.mask = m;
+      this.onMask(m);
+      this.draw();
+    }
+  }
+
+  release() {
+    this.pointers.clear();
+    this.mask = 0;
+    this.onMask(0);
+    this.draw();
+  }
+
+  // ---- drawing ----
+  col(rgb, a) { return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a * this.opacity})`; }
+
+  draw() {
+    const g = this.ctx, w = this.c.width, h = this.c.height, m = this.mask;
+    g.clearRect(0, 0, w, h);
+    if (!this.overlay) { g.fillStyle = 'rgb(18,18,24)'; g.fillRect(0, 0, w, h); }
+    const base = [70, 72, 90], lit = [140, 150, 230], edge = [200, 200, 220];
+    const R = this.dpadR, arm = R * 0.36;
+
+    g.fillStyle = this.col([40, 42, 55], 0.9);
+    g.beginPath(); g.arc(this.dpadX, this.dpadY, R * 1.08, 0, Math.PI * 2); g.fill();
+    for (const [bit, ax, ay] of [[PAD.UP, 0, -1], [PAD.DOWN, 0, 1], [PAD.LEFT, -1, 0], [PAD.RIGHT, 1, 0]]) {
+      g.fillStyle = this.col(m & bit ? lit : base, 1);
+      const cx = this.dpadX + ax * R * 0.55, cy = this.dpadY + ay * R * 0.55;
+      const hw = ax ? R * 0.47 : arm, hh = ay ? R * 0.47 : arm;
+      roundRect(g, cx - hw, cy - hh, hw * 2, hh * 2, arm * 0.35); g.fill();
+      g.fillStyle = this.col(edge, 0.8);
+      const tx = this.dpadX + ax * R * 0.72, ty = this.dpadY + ay * R * 0.72, s = arm * 0.45;
+      g.beginPath();
+      g.moveTo(tx + ax * s, ty + ay * s);
+      g.lineTo(tx - ax * s * 0.6 + ay * s, ty - ay * s * 0.6 + ax * s);
+      g.lineTo(tx - ax * s * 0.6 - ay * s, ty - ay * s * 0.6 - ax * s);
+      g.closePath(); g.fill();
+    }
+    g.fillStyle = this.col(base, 1);
+    g.fillRect(this.dpadX - arm, this.dpadY - arm, arm * 2, arm * 2);
+
+    const names = ['A', 'B', 'X', 'Y'], bits = [PAD.A, PAD.B, PAD.X, PAD.Y];
+    const tints = [[90, 190, 110], [220, 90, 90], [90, 140, 230], [230, 200, 80]];
+    g.font = `bold ${Math.round(this.btnR * 0.9)}px system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = Math.min(w, h) * 0.006;
+    for (let i = 0; i < 4; i++) {
+      const [bx, by] = this.buttonPos(bits[i]), on = m & bits[i];
+      g.fillStyle = this.col(on ? tints[i] : base, 1);
+      g.beginPath(); g.arc(bx, by, this.btnR, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = this.col(tints[i], 0.9); g.stroke();
+      g.fillStyle = on ? this.col([255, 255, 255], 1) : this.col(tints[i], 1);
+      g.fillText(names[i], bx, by);
+    }
+    this.pill(this.selectRect, 'SELECT', m & PAD.SELECT, base, lit, edge);
+    this.pill(this.startRect, 'START', m & PAD.START, base, lit, edge);
+  }
+
+  pill(r, label, on, base, lit, edge) {
+    const g = this.ctx, hgt = r.b - r.t;
+    g.fillStyle = this.col(on ? lit : base, 1);
+    roundRect(g, r.l, r.t, r.r - r.l, hgt, hgt / 2); g.fill();
+    g.fillStyle = this.col(edge, 1);
+    g.font = `bold ${Math.round(hgt * 0.5)}px system-ui, sans-serif`;
+    g.fillText(label, (r.l + r.r) / 2, (r.t + r.b) / 2);
+  }
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+window.TouchControls = TouchControls;

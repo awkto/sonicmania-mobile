@@ -262,3 +262,5 @@ dependencies/RSDKv5/android/app/.cxx/
 dependencies/RSDKv5/android/build/
 # upstream ignores dependencies/* (it used submodules); we vendor them
 !dependencies/RSDKv5/
+build-web/
+dist-web/
