@@ -215,6 +215,7 @@ EMSCRIPTEN_KEEPALIVE int web_map_sprite(int32 slot, uint32 *out, int32 *meta, in
     if (!ent->classID)
         return 0;
     ObjectClass *cls = &objectClassList[stageObjectIDs[ent->classID]];
+    // mode 0: draw as-is; 1: editorDraw
     auto drawFn = mode == 1 ? cls->editorDraw : cls->draw; // std::function with the mod loader on
     if (!drawFn)
         return 0;

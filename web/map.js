@@ -17,7 +17,8 @@ let layerOn = {};
 let showLabels = false, find = '';
 const show = { backdrop: true, special: true, breakable: true, gimmicks: true, enemies: true, rings: true, logic: false };
 const cache = new Map();   // "layer:L:cx:cy" -> ImageBitmap | 'pending' | null   (Map order = LRU)
-let bitmapCount = 0;
+let bitmapCount = 0, frameNo = 0, usedThisFrame = 0;
+const lastUsed = new Map(); // key -> frameNo it was last drawn
 const stamps = new Map();  // pixel hash -> ImageBitmap | 'pending'
 let buf = 0, sprBuf = 0, sprMeta = 0, backBuf = 0;
 let backdrop = null, backdropKey = '';
@@ -96,6 +97,7 @@ function fillScenePicker() {
 function clearCaches() {
   for (const v of cache.values()) if (v && v !== 'pending') v.close();
   cache.clear();
+  lastUsed.clear();
   bitmapCount = 0;
   for (const b of stamps.values()) if (b && b !== 'pending') b.close();
   stamps.clear();
@@ -215,11 +217,17 @@ async function captureStamps(forInfo) {
 
 // ---- tile chunks (LRU) -------------------------------------------------------------------------------
 function touch(key, v) { cache.delete(key); cache.set(key, v); }
+// LRU eviction that never drops a chunk drawn in the current frame (that caused flicker when zoomed
+// out: more chunks were visible than the cap, so visible ones were evicted and re-rendered in a loop)
 function evict() {
-  if (bitmapCount <= MAX_BITMAPS) return;
+  const cap = Math.max(MAX_BITMAPS, usedThisFrame * 2);
+  if (bitmapCount <= cap) return;
   for (const [k, v] of cache) {
-    if (bitmapCount <= MAX_BITMAPS * 0.8) break;
-    if (v && v !== 'pending') { v.close(); bitmapCount--; cache.delete(k); }
+    if (bitmapCount <= cap * 0.8) break;
+    if (lastUsed.get(k) === frameNo) continue;
+    if (v && v !== 'pending') { v.close(); bitmapCount--; }
+    cache.delete(k);
+    lastUsed.delete(k);
   }
 }
 function chunk(layer, cx, cy, L) {
@@ -232,7 +240,7 @@ function chunk(layer, cx, cy, L) {
   for (let i = 3; i < px.length; i += 4) if (px[i]) { any = true; break; }
   if (!any) { cache.set(key, null); return null; }
   createImageBitmap(new ImageData(px, CHUNK, CHUNK)).then((bmp) => {
-    if (cache.get(key) === 'pending') { cache.set(key, bmp); bitmapCount++; evict(); scheduleDraw(); } else bmp.close();
+    if (cache.get(key) === 'pending') { cache.set(key, bmp); bitmapCount++; scheduleDraw(); } else bmp.close();
   });
   return 'pending';
 }
@@ -287,9 +295,12 @@ function draw() {
   g.imageSmoothingEnabled = s * (1 << L) < 1;
   g.imageSmoothingQuality = 'high';
   budget = 24;
+  frameNo++;
+  usedThisFrame = 0;
   for (const l of [...info.layers].sort((a, b) => a.drawGroup - b.drawGroup)) {
     if (layerOn[l.index]) drawLayer(l, s, L);
   }
+  evict();
   drawObjects(s);
 }
 
@@ -303,6 +314,8 @@ function drawLayer(l, s, L) {
     for (let cx = x0; cx <= x1; cx++) {
       const key = `${l.index}:${L}:${cx}:${cy}`;
       let c = cache.get(key);
+      lastUsed.set(key, frameNo);
+      usedThisFrame++;
       if (c === undefined) {
         if (budget-- <= 0) { scheduleDraw(); continue; }
         c = chunk(l.index, cx, cy, L);
@@ -313,6 +326,17 @@ function drawLayer(l, s, L) {
         g.drawImage(c, dx0, dy0, dx1 - dx0, dy1 - dy0);
       }
     }
+}
+
+// the first captured normal Ring sprite, reused (enlarged) for special rings
+function ringStamp() {
+  for (const o of info.objects) {
+    if (o.name === 'Ring' && o.stamp) {
+      const b = stamps.get(o.stamp.key);
+      if (b && b !== 'pending') return o.stamp;
+    }
+  }
+  return null;
 }
 
 function colorFor(name) {
@@ -347,13 +371,18 @@ function drawObjects(s) {
       g.strokeRect(bx, by, bw, bh);
       g.setLineDash([]);
     } else if (o.group === 'special') {
-      // special rings only appear in game when approached; mark them clearly at any zoom
-      const r = Math.max(28, 12 / z);
-      g.lineWidth = Math.max(4, 3 / z);
-      g.strokeStyle = 'rgba(255,215,64,.95)';
-      g.beginPath(); g.arc(o.x, o.y, r, 0, Math.PI * 2); g.stroke();
-      g.strokeStyle = 'rgba(80,160,255,.9)';
-      g.beginPath(); g.arc(o.x, o.y, r * 0.72, 0, Math.PI * 2); g.stroke();
+      // special rings only appear in game when approached: draw a normal ring sprite, enlarged
+      // (and kept readable when zoomed out)
+      const ring = ringStamp();
+      const k = Math.max(2.5, 0.6 / z);
+      if (ring) {
+        const bmpR = stamps.get(ring.key);
+        g.imageSmoothingEnabled = false;
+        g.drawImage(bmpR, o.x - (ring.w * k) / 2, o.y - (ring.h * k) / 2, ring.w * k, ring.h * k);
+      } else {
+        g.lineWidth = 6; g.strokeStyle = 'rgba(255,215,64,.95)';
+        g.beginPath(); g.arc(o.x, o.y, 20 * k / 2.5, 0, Math.PI * 2); g.stroke();
+      }
       if (z >= 0.2) labelled.push([o, 'Special Ring']);
     } else if (!hasBmp) {
       g.fillStyle = colorFor(o.name);
