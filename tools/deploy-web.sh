@@ -9,6 +9,6 @@ rsync -az --delete --exclude .git --exclude local.properties --exclude 'app/.cxx
   --exclude .gradle --exclude build-web --exclude dist-web ./ "$HOST:/root/sm/"
 ssh "$HOST" "source /opt/emsdk/emsdk_env.sh >/dev/null 2>&1; cd /root/sm && BUILD=$BUILD ./tools/build-web.sh | tail -1"
 rsync -az --delete "$HOST:/root/sm/dist-web/" dist-web/
-rsync -az --delete dist-web/ /var/www/sonicmania/
-rsync -az --delete dist-web/ web-host:/var/www/sonicmania/
+rsync -az --delete --exclude /apk/ dist-web/ /var/www/sonicmania/
+rsync -az --delete --exclude /apk/ dist-web/ web-host:/var/www/sonicmania/
 echo "deployed $BUILD -> https://example.com https://example.com"
