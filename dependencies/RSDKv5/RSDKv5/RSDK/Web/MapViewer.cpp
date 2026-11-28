@@ -7,6 +7,11 @@
 using namespace RSDK;
 
 static char webLayerNames[LAYER_COUNT][0x40];
+
+// main loop hooks (RetroEngine.cpp): frames are counted so loads settle a fixed number of frames,
+// and the viewer pauses the engine once a scene is loaded (saves battery on phones)
+int32 webMapFrame  = 0;
+bool32 webMapPaused = false;
 static char webClassNames[OBJECT_COUNT][0x40];
 
 void WebMap_SetLayerName(int32 layer, const char *name)
@@ -91,7 +96,8 @@ EMSCRIPTEN_KEEPALIVE void web_map_load(int32 category, int32 pos)
     sceneInfo.activeCategory = category;
     sceneInfo.listPos        = cat->sceneOffsetStart + pos;
     for (int32 l = 0; l < LAYER_COUNT; ++l) webLayerNames[l][0] = 0;
-    webLoading = 1;
+    webLoading    = 1;
+    webMapPaused  = false;
     LoadScene(); // sets ENGINESTATE_LOAD; the main loop does the work
 }
 
@@ -100,12 +106,19 @@ EMSCRIPTEN_KEEPALIVE int web_map_status()
 {
     if (!webLoading)
         return 1;
-    if ((sceneInfo.state & 0x3) == ENGINESTATE_LOAD)
+    static int32 loadedAt = -1;
+    if ((sceneInfo.state & 0x3) == ENGINESTATE_LOAD) {
+        loadedAt = -1;
         return 0;
-    if (webLoading++ < 3) // let a couple of frames run so StageLoad palettes settle
+    }
+    if (loadedAt < 0)
+        loadedAt = webMapFrame;
+    if (webMapFrame - loadedAt < 4) // let a few frames run so StageLoad palettes/objects settle
         return 0;
     sceneInfo.state = ENGINESTATE_FROZEN;
     webLoading      = 0;
+    loadedAt        = -1;
+    webMapPaused    = true;
     return 1;
 }
 
@@ -138,7 +151,8 @@ EMSCRIPTEN_KEEPALIVE const char *web_map_info()
         first = false;
         webJson += "[";
         JsonStr(webJson, name);
-        webJson += "," + std::to_string(ent->position.x >> 16) + "," + std::to_string(ent->position.y >> 16) + "]";
+        webJson += "," + std::to_string(ent->position.x >> 16) + "," + std::to_string(ent->position.y >> 16) + "," + std::to_string(e) + ","
+                   + std::to_string(ent->drawGroup) + "," + std::to_string(ent->visible ? 1 : 0) + "]";
     }
     webJson += "]}";
     return webJson.c_str();
@@ -180,6 +194,213 @@ EMSCRIPTEN_KEEPALIVE void web_map_render(int32 layerID, int32 px, int32 py, int3
                 out[x + y * w] = pal[idx];
         }
     }
+}
+
+// ---- sprites / mip tiles (from the map viewer review prototype) ----
+#define WEBSPR_W (512)
+#define WEBSPR_H (240)
+static uint16 webSprFB[2][WEBSPR_W * WEBSPR_H];
+
+// Draw ONE entity through its own Draw callback, alone, centred in an offscreen 512x240 "screen".
+// Rendered twice (black / white backdrop) so alpha can be recovered. Cropped RGBA goes to out.
+// meta: [0]=offset x of crop relative to entity pos, [1]=offset y, [2]=w, [3]=h, [4]=hash, [5]=touches-edge flag, [6]=useEditorDraw used
+// returns 1 if anything was drawn
+EMSCRIPTEN_KEEPALIVE int web_map_sprite(int32 slot, uint32 *out, int32 *meta, int32 mode)
+{
+    for (int32 i = 0; i < 7; ++i) meta[i] = 0;
+    if (slot < 0 || slot >= ENTITY_COUNT)
+        return 0;
+    EntityBase *ent = &objectEntityList[slot];
+    if (!ent->classID)
+        return 0;
+    ObjectClass *cls = &objectClassList[stageObjectIDs[ent->classID]];
+    auto drawFn = mode == 1 ? cls->editorDraw : cls->draw; // std::function with the mod loader on
+    if (!drawFn)
+        return 0;
+    if (mode == 0 && !ent->visible)
+        return 0;
+
+    ScreenInfo *scr = &screens[0];
+    Vector2 sPos = scr->position, sSize = scr->size, sCenter = scr->center;
+    int32 sPitch = scr->pitch, c1 = scr->clipBound_X1, c2 = scr->clipBound_Y1, c3 = scr->clipBound_X2, c4 = scr->clipBound_Y2, sWater = scr->waterDrawPos;
+    uint8 sLine[SCREEN_YSIZE];
+    memcpy(sLine, gfxLineBuffer, sizeof(sLine));
+    Entity *sEnt       = sceneInfo.entity;
+    int32 sSlot        = sceneInfo.entitySlot, sGroup = sceneInfo.currentDrawGroup, sScreenID = sceneInfo.currentScreenID;
+    ScreenInfo *sScr   = currentScreen;
+    bool32 sValid      = validDraw;
+    EntityBase backup  = *ent; // draw callbacks occasionally touch entity state
+
+    scr->position.x = (ent->position.x >> 16) - WEBSPR_W / 2;
+    scr->position.y = (ent->position.y >> 16) - WEBSPR_H / 2;
+    scr->size.x = WEBSPR_W; scr->size.y = WEBSPR_H; scr->pitch = WEBSPR_W;
+    scr->center.x = WEBSPR_W / 2; scr->center.y = WEBSPR_H / 2;
+    memset(gfxLineBuffer, 0, sizeof(sLine));
+
+    bool32 drew = false;
+    for (int32 pass = 0; pass < 2; ++pass) {
+        memset(scr->frameBuffer, pass ? 0xFF : 0x00, sizeof(uint16) * WEBSPR_W * WEBSPR_H);
+        scr->clipBound_X1 = 0; scr->clipBound_Y1 = 0; scr->clipBound_X2 = WEBSPR_W; scr->clipBound_Y2 = WEBSPR_H;
+        scr->waterDrawPos = WEBSPR_H;
+        *ent                       = backup;
+        currentScreen              = scr;
+        sceneInfo.currentScreenID  = 0;
+        sceneInfo.currentDrawGroup = ent->drawGroup;
+        sceneInfo.entity           = (Entity *)ent;
+        sceneInfo.entitySlot       = slot;
+        validDraw                  = false;
+        drawFn();
+        drew |= validDraw;
+        memcpy(webSprFB[pass], scr->frameBuffer, sizeof(uint16) * WEBSPR_W * WEBSPR_H);
+    }
+
+    *ent = backup;
+    scr->position = sPos; scr->size = sSize; scr->center = sCenter; scr->pitch = sPitch;
+    scr->clipBound_X1 = c1; scr->clipBound_Y1 = c2; scr->clipBound_X2 = c3; scr->clipBound_Y2 = c4; scr->waterDrawPos = sWater;
+    memcpy(gfxLineBuffer, sLine, sizeof(sLine));
+    sceneInfo.entity = sEnt; sceneInfo.entitySlot = sSlot; sceneInfo.currentDrawGroup = sGroup; sceneInfo.currentScreenID = sScreenID;
+    currentScreen = sScr; validDraw = sValid;
+
+    // bbox of pixels that are not fully transparent (black pass == 0x0000 and white pass == 0xFFFF)
+    int32 x0 = WEBSPR_W, y0 = WEBSPR_H, x1 = -1, y1 = -1;
+    for (int32 y = 0; y < WEBSPR_H; ++y)
+        for (int32 x = 0; x < WEBSPR_W; ++x) {
+            int32 i = x + y * WEBSPR_W;
+            if (webSprFB[0][i] == 0x0000 && webSprFB[1][i] == 0xFFFF)
+                continue;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+        }
+    if (x1 < 0)
+        return 0;
+    int32 w = x1 - x0 + 1, h = y1 - y0 + 1;
+    uint32 hash = 2166136261u;
+    for (int32 y = 0; y < h; ++y)
+        for (int32 x = 0; x < w; ++x) {
+            int32 i  = (x0 + x) + (y0 + y) * WEBSPR_W;
+            uint16 b = webSprFB[0][i], wv = webSprFB[1][i];
+            uint32 px;
+            if (b == wv) {
+                uint32 r = ((b >> 11) & 0x1F) << 3, g = ((b >> 5) & 0x3F) << 2, bl = (b & 0x1F) << 3;
+                px = 0xFF000000u | (bl << 16) | (g << 8) | r;
+            }
+            else {
+                int32 gb = (b >> 5) & 0x3F, gw = (wv >> 5) & 0x3F;
+                int32 a = 255 - ((gw - gb) * 255) / 63;
+                if (a <= 0)
+                    px = 0;
+                else {
+                    if (a > 255) a = 255;
+                    int32 r = ((((b >> 11) & 0x1F) << 3) * 255) / a, g = ((gb << 2) * 255) / a, bl = (((b & 0x1F) << 3) * 255) / a;
+                    if (r > 255) r = 255;
+                    if (g > 255) g = 255;
+                    if (bl > 255) bl = 255;
+                    px = ((uint32)a << 24) | (bl << 16) | (g << 8) | r;
+                }
+            }
+            out[x + y * w] = px;
+            hash = (hash ^ px) * 16777619u;
+        }
+    hash = (hash ^ (uint32)w) * 16777619u;
+    hash = (hash ^ (uint32)h) * 16777619u;
+    meta[0] = x0 - WEBSPR_W / 2; meta[1] = y0 - WEBSPR_H / 2; meta[2] = w; meta[3] = h; meta[4] = (int32)hash;
+    meta[5] = (x0 == 0 || y0 == 0 || x1 == WEBSPR_W - 1 || y1 == WEBSPR_H - 1);
+    meta[6] = drew;
+    return 1;
+}
+
+// Box-filtered tile render: output is w x h pixels, each covering (1<<shift)^2 world pixels starting at px,py.
+EMSCRIPTEN_KEEPALIVE void web_map_render_mip(int32 layerID, int32 px, int32 py, int32 w, int32 h, int32 shift, uint32 *out)
+{
+    memset(out, 0, sizeof(uint32) * w * h);
+    if (layerID < 0 || layerID >= LAYER_COUNT || shift < 0 || shift > 5)
+        return;
+    TileLayer *layer = &tileLayers[layerID];
+    if (!layer->layout)
+        return;
+    uint8 pr[PALETTE_BANK_SIZE], pg[PALETTE_BANK_SIZE], pb[PALETTE_BANK_SIZE];
+    for (int32 i = 0; i < PALETTE_BANK_SIZE; ++i) {
+        uint16 c = fullPalette[0][i];
+        pr[i] = ((c >> 11) & 0x1F) << 3; pg[i] = ((c >> 5) & 0x3F) << 2; pb[i] = (c & 0x1F) << 3;
+    }
+    int32 n = 1 << shift, lw = layer->xsize * TILE_SIZE, lh = layer->ysize * TILE_SIZE;
+    for (int32 y = 0; y < h; ++y)
+        for (int32 x = 0; x < w; ++x) {
+            uint32 r = 0, g = 0, b = 0, cnt = 0;
+            for (int32 sy = 0; sy < n; ++sy) {
+                int32 wy = py + (y << shift) + sy;
+                if (wy < 0 || wy >= lh) continue;
+                for (int32 sx = 0; sx < n; ++sx) {
+                    int32 wx = px + (x << shift) + sx;
+                    if (wx < 0 || wx >= lw) continue;
+                    uint16 tile = layer->layout[(wx >> 4) + ((wy >> 4) << layer->widthShift)];
+                    if (tile == 0xFFFF) continue;
+                    uint8 idx = tilesetPixels[TILE_DATASIZE * (tile & 0xFFF) + ((wy & 0xF) << 4) + (wx & 0xF)];
+                    if (!idx) continue;
+                    r += pr[idx]; g += pg[idx]; b += pb[idx]; ++cnt;
+                }
+            }
+            if (cnt) {
+                uint32 a = (cnt * 255) >> (shift * 2);
+                out[x + y * w] = (a << 24) | ((b / cnt) << 16) | ((g / cnt) << 8) | (r / cnt);
+            }
+        }
+}
+
+
+// Background backdrop for the current view: runs the engine's own parallax + layer drawing for every
+// non-FG layer into screen 0 positioned at (camX, camY), w x h (h <= SCREEN_YSIZE), RGBA into out.
+EMSCRIPTEN_KEEPALIVE void web_map_backdrop(int32 camX, int32 camY, int32 w, int32 h, uint32 *out)
+{
+    if (w > SCREEN_XMAX) w = SCREEN_XMAX;
+    if (h > SCREEN_YSIZE) h = SCREEN_YSIZE;
+    ScreenInfo *scr = &screens[0];
+    Vector2 sPos = scr->position, sSize = scr->size, sCenter = scr->center;
+    int32 sPitch = scr->pitch, c1 = scr->clipBound_X1, c2 = scr->clipBound_Y1, c3 = scr->clipBound_X2, c4 = scr->clipBound_Y2, sWater = scr->waterDrawPos;
+    ScreenInfo *sScr = currentScreen;
+    int32 sScreenID  = sceneInfo.currentScreenID;
+    uint8 sLine[SCREEN_YSIZE];
+    memcpy(sLine, gfxLineBuffer, sizeof(sLine));
+
+    scr->position.x = camX; scr->position.y = camY;
+    scr->size.x = w; scr->size.y = h; scr->pitch = w;
+    scr->center.x = w / 2; scr->center.y = h / 2;
+    scr->clipBound_X1 = 0; scr->clipBound_Y1 = 0; scr->clipBound_X2 = w; scr->clipBound_Y2 = h;
+    scr->waterDrawPos = h;
+    memset(gfxLineBuffer, 0, sizeof(sLine));
+    memset(scr->frameBuffer, 0, sizeof(uint16) * w * h);
+    currentScreen             = scr;
+    sceneInfo.currentScreenID = 0;
+
+    for (int32 group = 0; group < DRAWGROUP_COUNT; ++group) {
+        for (int32 l = 0; l < LAYER_COUNT; ++l) {
+            TileLayer *layer = &tileLayers[l];
+            if (!layer->layout || layer->drawGroup[0] != group || group >= DRAWGROUP_COUNT)
+                continue;
+            if (!strncmp(webLayerNames[l], "FG", 2) || !strncmp(webLayerNames[l], "Foreground", 10))
+                continue;
+            ProcessParallax(layer);
+            switch (layer->type) {
+                case LAYER_HSCROLL: DrawLayerHScroll(layer); break;
+                case LAYER_VSCROLL: DrawLayerVScroll(layer); break;
+                case LAYER_BASIC: DrawLayerBasic(layer); break;
+                default: break; // rotozoom layers are effects, skip
+            }
+        }
+    }
+
+    for (int32 i = 0; i < w * h; ++i) {
+        uint16 c = scr->frameBuffer[i];
+        uint32 r = ((c >> 11) & 0x1F) << 3, g = ((c >> 5) & 0x3F) << 2, b = (c & 0x1F) << 3;
+        out[i] = 0xFF000000u | (b << 16) | (g << 8) | r;
+    }
+
+    scr->position = sPos; scr->size = sSize; scr->center = sCenter; scr->pitch = sPitch;
+    scr->clipBound_X1 = c1; scr->clipBound_Y1 = c2; scr->clipBound_X2 = c3; scr->clipBound_Y2 = c4; scr->waterDrawPos = sWater;
+    memcpy(gfxLineBuffer, sLine, sizeof(sLine));
+    currentScreen = sScr; sceneInfo.currentScreenID = sScreenID;
 }
 
 } // extern "C"

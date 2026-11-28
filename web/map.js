@@ -1,19 +1,27 @@
-// sonicmania-mobile map viewer: boots the engine (muted, hidden), loads a scene on request and
-// renders its tile layers in 256px chunks from the user's own Data.rsdk (stored in IDBFS by the
-// game page). Nothing is fetched from the server except the engine itself.
+// sonicmania-mobile map viewer.
+// Boots the engine hidden + muted, loads a scene on request, then (with the engine paused) renders:
+//  - FG tile layers in 256px chunks, with box-filtered mip levels when zoomed out (LRU cached)
+//  - a dimmed backdrop drawn by the engine's own parallax/layer code for the current view
+//  - objects drawn by their own Draw callbacks ("stamps"), grouped and toggleable
+// Everything comes from the user's own Data.rsdk stored in this browser (IDBFS); nothing is fetched
+// from the server except the engine.
 'use strict';
 
 const BUILD = '__BUILD__';
 const $ = (id) => document.getElementById(id);
-const CHUNK = 256;
+const CHUNK = 256, MAX_BITMAPS = 160, BACK_W = 424, BACK_H = 240;
 const status = (t) => { $('status').textContent = t; };
 
-let MFS, scenes = [], info = null, current = null;
-let layerOn = {};               // layer index -> bool
-let showObjs = true, showLabels = false, find = '';
-const cache = new Map();        // "layer:cx:cy" -> ImageBitmap | 'pending' | null
-let buf = 0;                    // wasm scratch buffer for one chunk
-const cam = { x: 0, y: 0, z: 1 };   // world px at screen top-left, zoom (screen px per world px)
+let MFS, scenes = [], info = null, current = null, groups = {};
+let layerOn = {};
+let showLabels = false, find = '';
+const show = { backdrop: true, special: true, breakable: true, gimmicks: true, enemies: false, rings: false, logic: false };
+const cache = new Map();   // "layer:L:cx:cy" -> ImageBitmap | 'pending' | null   (Map order = LRU)
+let bitmapCount = 0;
+const stamps = new Map();  // pixel hash -> ImageBitmap | 'pending'
+let buf = 0, sprBuf = 0, sprMeta = 0, backBuf = 0;
+let backdrop = null, backdropKey = '';
+const cam = { x: 0, y: 0, z: 1 };   // world px at viewport top-left; zoom = CSS px per world px
 const view = $('view'), g = view.getContext('2d');
 
 // ---- engine ------------------------------------------------------------------------------------
@@ -37,6 +45,8 @@ const cstr = (p) => Module.UTF8ToString(p);
 
 async function boot() {
   status('Loading engine…');
+  const gj = await fetch(`object-groups.json?v=${BUILD}`).then((r) => r.json()).catch(() => ({}));
+  for (const k of Object.keys(gj)) groups[k] = new Set(gj[k]);
   await fsReady;
   MFS = Module.FS;
   MFS.mkdir('/game');
@@ -50,7 +60,11 @@ async function boot() {
   Module._web_map_mute();
   scenes = JSON.parse(cstr(Module._web_map_scenes()));
   buf = Module._malloc(CHUNK * CHUNK * 4);
+  sprBuf = Module._malloc(512 * 240 * 4);
+  sprMeta = Module._malloc(7 * 4);
+  backBuf = Module._malloc(BACK_W * BACK_H * 4);
   fillScenePicker();
+  buildObjectChips();
   const want = parseHash();
   const first = want || firstStage();
   $('scene').value = `${first.cat}:${first.pos}`;
@@ -66,6 +80,7 @@ function fillScenePicker() {
   const sel = $('scene');
   sel.innerHTML = '';
   scenes.forEach((cat, c) => {
+    if (!cat.scenes.length) return;
     const og = document.createElement('optgroup');
     og.label = cat.name;
     cat.scenes.forEach((s) => {
@@ -78,10 +93,21 @@ function fillScenePicker() {
   });
 }
 
+function clearCaches() {
+  for (const v of cache.values()) if (v && v !== 'pending') v.close();
+  cache.clear();
+  bitmapCount = 0;
+  for (const b of stamps.values()) if (b && b !== 'pending') b.close();
+  stamps.clear();
+  if (backdrop) backdrop.close();
+  backdrop = null;
+  backdropKey = '';
+}
+
 async function loadScene(cat, pos, keepCam) {
   const sc = scenes[cat].scenes[pos];
   status(`Loading ${sc.name} ${sc.id}…`);
-  cache.clear();
+  clearCaches();
   info = null;
   draw();
   Module._web_map_load(cat, pos);
@@ -90,24 +116,50 @@ async function loadScene(cat, pos, keepCam) {
     await sleep(50);
     if (performance.now() - t0 > 30000) { status('Scene load timed out.'); return; }
   }
-  info = JSON.parse(cstr(Module._web_map_info()));
+  const loaded = JSON.parse(cstr(Module._web_map_info()));
+  // objects arrive as [name, x, y, slot, drawGroup, visible]
+  loaded.objects = loaded.objects
+    .map(([name, x, y, slot, drawGroup, visible]) => ({ name, x, y, slot, drawGroup, visible, group: groupOf(name, drawGroup), stamp: null }))
+    .filter((o) => o.group !== 'hidden');
+  for (const l of loaded.layers) l.fg = /^FG|^Foreground/i.test(l.name);
+  info = loaded;
   current = { cat, pos, sc };
-  // default: foreground layers on, everything else off
   layerOn = {};
-  for (const l of info.layers) layerOn[l.index] = /^FG|^Foreground/i.test(l.name) || info.layers.length === 1;
-  if (!Object.values(layerOn).some(Boolean) && info.layers.length) layerOn[info.layers[0].index] = true;
+  for (const l of info.layers) layerOn[l.index] = l.fg || info.layers.length === 1;
+  if (!info.layers.some((l) => layerOn[l.index]) && info.layers.length) layerOn[info.layers[0].index] = true;
   buildLayerChips();
-  if (keepCam) Object.assign(cam, keepCam.cam);
+  if (keepCam && keepCam.cam) Object.assign(cam, keepCam.cam);
   else fitToView();
-  const w = Math.max(...info.layers.map((l) => l.w)) * 16, h = Math.max(...info.layers.map((l) => l.h)) * 16;
-  status(`${sc.name} ${sc.id} · ${w}×${h}px · ${info.layers.length} layers · ${info.objects.length} objects`);
+  const { w, h } = worldSize();
+  status(`${sc.name} ${sc.id} · ${w}×${h}px · drawing objects…`);
   updateHash();
   draw();
+  await captureStamps(info);
+  if (info && current.sc === sc) {
+    const counts = {};
+    for (const o of info.objects) counts[o.group] = (counts[o.group] || 0) + 1;
+    status(`${sc.name} ${sc.id} · ${w}×${h}px · ${counts.special || 0} special rings · ${counts.breakable || 0} breakables · ${counts.enemies || 0} enemies`);
+  }
+}
+
+function groupOf(name, drawGroup) {
+  if (groups.hidden && groups.hidden.has(name)) return 'hidden';
+  if (drawGroup >= 14) return 'hidden'; // HUD-level / screen-space objects
+  if (groups.special && groups.special.has(name)) return 'special';
+  if (groups.rings && groups.rings.has(name)) return 'rings';
+  if (groups.enemies && groups.enemies.has(name)) return 'enemies';
+  if ((groups.breakable && groups.breakable.has(name)) || /Breakable|Collapsing|Crumbl/.test(name)) return 'breakable';
+  return 'gimmicks'; // becomes 'logic' if it draws nothing
 }
 
 function buildLayerChips() {
   const row = $('layers');
   row.innerHTML = '';
+  const bg = document.createElement('button');
+  bg.className = 'chip' + (show.backdrop ? ' on' : '');
+  bg.textContent = 'Backdrop';
+  bg.onclick = () => { show.backdrop = !show.backdrop; bg.classList.toggle('on', show.backdrop); draw(); };
+  row.appendChild(bg);
   for (const l of [...info.layers].sort((a, b) => a.drawGroup - b.drawGroup)) {
     const b = document.createElement('button');
     b.className = 'chip' + (layerOn[l.index] ? ' on' : '');
@@ -118,20 +170,89 @@ function buildLayerChips() {
   }
 }
 
-// ---- rendering ---------------------------------------------------------------------------------
-function chunk(layer, cx, cy) {
-  const key = `${layer}:${cx}:${cy}`;
-  if (cache.has(key)) return cache.get(key);
+function buildObjectChips() {
+  const row = $('objrow');
+  const labels = { special: 'Special rings', breakable: 'Breakables', gimmicks: 'Gimmicks', enemies: 'Enemies', rings: 'Rings', logic: 'Logic' };
+  for (const k of Object.keys(labels)) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (show[k] ? ' on' : '');
+    b.textContent = labels[k];
+    b.onclick = () => { show[k] = !show[k]; b.classList.toggle('on', show[k]); draw(); };
+    row.appendChild(b);
+  }
+}
+
+// ---- object stamps: each entity drawn alone by its own Draw callback, deduped by pixel hash -------
+async function captureStamps(forInfo) {
+  let i = 0;
+  const objs = forInfo.objects;
+  while (i < objs.length) {
+    if (info !== forInfo) return;
+    const t0 = performance.now();
+    while (i < objs.length && performance.now() - t0 < 8) {
+      const o = objs[i++];
+      if (!Module._web_map_sprite(o.slot, sprBuf, sprMeta, 0)) {
+        if (o.group === 'gimmicks') o.group = 'logic';
+        continue;
+      }
+      const [ox, oy, w, h, hash] = new Int32Array(Module.HEAPU8.buffer, sprMeta, 7);
+      const key = `${hash}:${w}x${h}`;
+      o.stamp = { key, ox, oy, w, h };
+      if (!stamps.has(key)) {
+        stamps.set(key, 'pending');
+        const px = new Uint8ClampedArray(Module.HEAPU8.buffer, sprBuf, w * h * 4).slice();
+        createImageBitmap(new ImageData(px, w, h), { premultiplyAlpha: 'premultiply' }).then((bmp) => {
+          if (info === forInfo) { stamps.set(key, bmp); scheduleDraw(); } else bmp.close();
+        });
+      }
+    }
+    scheduleDraw();
+    await sleep(0);
+  }
+}
+
+// ---- tile chunks (LRU) -------------------------------------------------------------------------------
+function touch(key, v) { cache.delete(key); cache.set(key, v); }
+function evict() {
+  if (bitmapCount <= MAX_BITMAPS) return;
+  for (const [k, v] of cache) {
+    if (bitmapCount <= MAX_BITMAPS * 0.8) break;
+    if (v && v !== 'pending') { v.close(); bitmapCount--; cache.delete(k); }
+  }
+}
+function chunk(layer, cx, cy, L) {
+  const key = `${layer}:${L}:${cx}:${cy}`;
   cache.set(key, 'pending');
-  Module._web_map_render(layer, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK, buf);
+  if (L === 0) Module._web_map_render(layer, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK, buf);
+  else Module._web_map_render_mip(layer, (cx * CHUNK) << L, (cy * CHUNK) << L, CHUNK, CHUNK, L, buf);
   const px = new Uint8ClampedArray(Module.HEAPU8.buffer, buf, CHUNK * CHUNK * 4).slice();
   let any = false;
   for (let i = 3; i < px.length; i += 4) if (px[i]) { any = true; break; }
   if (!any) { cache.set(key, null); return null; }
-  createImageBitmap(new ImageData(px, CHUNK, CHUNK)).then((bmp) => { cache.set(key, bmp); scheduleDraw(); });
+  createImageBitmap(new ImageData(px, CHUNK, CHUNK)).then((bmp) => {
+    if (cache.get(key) === 'pending') { cache.set(key, bmp); bitmapCount++; evict(); scheduleDraw(); } else bmp.close();
+  });
   return 'pending';
 }
 
+// ---- backdrop: engine-drawn BG layers for the current view, stretched + dimmed --------------------
+function refreshBackdrop() {
+  const vw = innerWidth / cam.z, vh = innerHeight / cam.z;
+  // the engine draws one 424x240 game screen; centre it on the view (BG parallax follows camera pos)
+  const camX = Math.round(cam.x + vw / 2 - BACK_W / 2), camY = Math.round(cam.y + vh / 2 - BACK_H / 2);
+  const key = `${camX >> 3}:${camY >> 3}`;
+  if (key === backdropKey) return;
+  backdropKey = key;
+  Module._web_map_backdrop(camX, camY, BACK_W, BACK_H, backBuf);
+  const px = new Uint8ClampedArray(Module.HEAPU8.buffer, backBuf, BACK_W * BACK_H * 4).slice();
+  createImageBitmap(new ImageData(px, BACK_W, BACK_H)).then((bmp) => {
+    if (backdrop) backdrop.close();
+    backdrop = bmp;
+    scheduleDraw();
+  });
+}
+
+// ---- rendering ---------------------------------------------------------------------------------------
 let drawQueued = false;
 function scheduleDraw() { if (!drawQueued) { drawQueued = true; requestAnimationFrame(() => { drawQueued = false; draw(); }); } }
 
@@ -139,37 +260,63 @@ function resize() {
   const dpr = devicePixelRatio || 1;
   view.width = Math.round(innerWidth * dpr);
   view.height = Math.round(innerHeight * dpr);
+  view.style.width = innerWidth + 'px';   // a canvas otherwise sizes itself from its width/height attributes
+  view.style.height = innerHeight + 'px';
   draw();
 }
 
+let budget = 0;
 function draw() {
   const dpr = devicePixelRatio || 1;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#0b0b10';
   g.fillRect(0, 0, view.width, view.height);
   if (!info) return;
-  const s = cam.z * dpr;
-  g.setTransform(s, 0, 0, s, -cam.x * s, -cam.y * s);
-  g.imageSmoothingEnabled = cam.z < 1;
-  const vw = view.width / s, vh = view.height / s;
-  const x0 = Math.floor(cam.x / CHUNK), y0 = Math.floor(cam.y / CHUNK);
-  const x1 = Math.floor((cam.x + vw) / CHUNK), y1 = Math.floor((cam.y + vh) / CHUNK);
-  let budget = 24; // chunks rendered per frame, keeps panning smooth
-  for (const l of [...info.layers].sort((a, b) => a.drawGroup - b.drawGroup)) {
-    if (!layerOn[l.index]) continue;
-    const mx = Math.ceil((l.w * 16) / CHUNK) - 1, my = Math.ceil((l.h * 16) / CHUNK) - 1;
-    for (let cy = Math.max(0, y0); cy <= Math.min(my, y1); cy++)
-      for (let cx = Math.max(0, x0); cx <= Math.min(mx, x1); cx++) {
-        const key = `${l.index}:${cx}:${cy}`;
-        let c = cache.get(key);
-        if (c === undefined) {
-          if (budget-- <= 0) { scheduleDraw(); continue; }
-          c = chunk(l.index, cx, cy);
-        }
-        if (c && c !== 'pending') g.drawImage(c, cx * CHUNK, cy * CHUNK);
-      }
+  const s = cam.z * dpr; // device px per world px
+
+  if (show.backdrop) {
+    refreshBackdrop();
+    if (backdrop) {
+      const k = Math.max(view.width / BACK_W, view.height / BACK_H);
+      g.imageSmoothingEnabled = true;
+      g.drawImage(backdrop, (view.width - BACK_W * k) / 2, (view.height - BACK_H * k) / 2, BACK_W * k, BACK_H * k);
+      // dim more as you zoom out so the playfield stays readable over the big parallax art
+      g.fillStyle = `rgba(11,11,16,${(0.38 + 0.45 * (1 - Math.min(1, cam.z / 0.5))).toFixed(2)})`;
+      g.fillRect(0, 0, view.width, view.height);
+    }
   }
-  if (showObjs) drawObjects(s);
+
+  // tile layers: mip level L so each chunk texel is about one device px; integer-snapped rects (no seams)
+  const L = Math.max(0, Math.min(5, Math.floor(Math.log2(1 / s) + 1e-6)));
+  g.imageSmoothingEnabled = s * (1 << L) < 1;
+  g.imageSmoothingQuality = 'high';
+  budget = 24;
+  for (const l of [...info.layers].sort((a, b) => a.drawGroup - b.drawGroup)) {
+    if (layerOn[l.index]) drawLayer(l, s, L);
+  }
+  drawObjects(s);
+}
+
+function drawLayer(l, s, L) {
+  const size = CHUNK << L, lw = l.w * 16, lh = l.h * 16;
+  const offX = -cam.x * s, offY = -cam.y * s;
+  const mx = Math.ceil(lw / size) - 1, my = Math.ceil(lh / size) - 1;
+  const x0 = Math.max(0, Math.floor(-offX / s / size)), x1 = Math.min(mx, Math.floor((view.width - offX) / s / size));
+  const y0 = Math.max(0, Math.floor(-offY / s / size)), y1 = Math.min(my, Math.floor((view.height - offY) / s / size));
+  for (let cy = y0; cy <= y1; cy++)
+    for (let cx = x0; cx <= x1; cx++) {
+      const key = `${l.index}:${L}:${cx}:${cy}`;
+      let c = cache.get(key);
+      if (c === undefined) {
+        if (budget-- <= 0) { scheduleDraw(); continue; }
+        c = chunk(l.index, cx, cy, L);
+      } else if (c && c !== 'pending') touch(key, c);
+      if (c && c !== 'pending') {
+        const dx0 = Math.round(offX + cx * size * s), dy0 = Math.round(offY + cy * size * s);
+        const dx1 = Math.round(offX + (cx + 1) * size * s), dy1 = Math.round(offY + (cy + 1) * size * s);
+        g.drawImage(c, dx0, dy0, dx1 - dx0, dy1 - dy0);
+      }
+    }
 }
 
 function colorFor(name) {
@@ -179,55 +326,85 @@ function colorFor(name) {
 }
 
 function drawObjects(s) {
-  if (cam.z < 0.12 && !find) return; // too dense to be useful when zoomed far out
-  const r = 3.5 / cam.z;
-  g.lineWidth = 1 / cam.z;
-  g.font = `${11 / cam.z}px system-ui, sans-serif`;
-  g.textBaseline = 'bottom';
-  const q = find.toLowerCase();
-  for (const [name, x, y] of info.objects) {
-    const hit = q && name.toLowerCase().includes(q);
+  g.setTransform(s, 0, 0, s, -cam.x * s, -cam.y * s);
+  const z = cam.z, q = find.toLowerCase();
+  const vx0 = cam.x - 128, vy0 = cam.y - 128, vx1 = cam.x + innerWidth / z + 128, vy1 = cam.y + innerHeight / z + 128;
+  const labelled = [];
+  for (const o of info.objects) {
+    const hit = q && o.name.toLowerCase().includes(q);
     if (q && !hit) continue;
-    g.fillStyle = colorFor(name);
-    g.strokeStyle = '#000';
-    g.beginPath();
-    g.arc(x, y, hit ? r * 1.6 : r, 0, Math.PI * 2);
-    g.fill(); g.stroke();
-    if ((showLabels && cam.z >= 0.75) || (hit && cam.z >= 0.35)) {
-      g.fillStyle = '#fff';
-      g.strokeStyle = 'rgba(0,0,0,.8)';
-      g.lineWidth = 3 / cam.z;
-      g.strokeText(name, x + r + 2 / cam.z, y);
-      g.fillText(name, x + r + 2 / cam.z, y);
-      g.lineWidth = 1 / cam.z;
+    if (!hit && !show[o.group]) continue;
+    if (o.x < vx0 || o.x > vx1 || o.y < vy0 || o.y > vy1) continue;
+    const st = o.stamp, bmp = st && stamps.get(st.key);
+    const hasBmp = bmp && bmp !== 'pending';
+    if (hasBmp) {
+      g.imageSmoothingEnabled = s < 1;
+      g.drawImage(bmp, o.x + st.ox, o.y + st.oy);
     }
+    if (o.group === 'breakable') {
+      const bx = st ? o.x + st.ox : o.x - 16, by = st ? o.y + st.oy : o.y - 16, bw = st ? st.w : 32, bh = st ? st.h : 32;
+      g.fillStyle = 'rgba(255,150,40,.22)';
+      g.fillRect(bx, by, bw, bh);
+      g.setLineDash([6 / z, 4 / z]);
+      g.lineWidth = 2 / z;
+      g.strokeStyle = 'rgba(255,150,40,.95)';
+      g.strokeRect(bx, by, bw, bh);
+      g.setLineDash([]);
+    } else if (o.group === 'special') {
+      // special rings only appear in game when approached; mark them clearly at any zoom
+      const r = Math.max(28, 12 / z);
+      g.lineWidth = Math.max(4, 3 / z);
+      g.strokeStyle = 'rgba(255,215,64,.95)';
+      g.beginPath(); g.arc(o.x, o.y, r, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = 'rgba(80,160,255,.9)';
+      g.beginPath(); g.arc(o.x, o.y, r * 0.72, 0, Math.PI * 2); g.stroke();
+      if (z >= 0.2) labelled.push([o, 'Special Ring']);
+    } else if (!hasBmp) {
+      g.fillStyle = colorFor(o.name);
+      g.strokeStyle = '#000';
+      g.lineWidth = 1 / z;
+      g.beginPath(); g.arc(o.x, o.y, (hit ? 5 : 3.5) / z, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    if (hit) {
+      g.strokeStyle = '#fff'; g.lineWidth = 2 / z;
+      const r = st ? Math.max(st.w, st.h) / 2 + 4 : 10 / z;
+      g.strokeRect(o.x - r, o.y - r, r * 2, r * 2);
+    }
+    if ((showLabels && z >= 0.75) || (hit && z >= 0.35)) labelled.push([o, o.name]);
+  }
+  g.font = `${12 / z}px system-ui, sans-serif`;
+  g.textBaseline = 'bottom';
+  for (const [o, text] of labelled) {
+    g.fillStyle = '#fff';
+    g.strokeStyle = 'rgba(0,0,0,.85)';
+    g.lineWidth = 3 / z;
+    const tx = o.x + 14 / z, ty = o.y - 14 / z;
+    g.strokeText(text, tx, ty);
+    g.fillText(text, tx, ty);
   }
 }
 
 function worldSize() {
-  return {
-    w: Math.max(...info.layers.filter((l) => layerOn[l.index]).map((l) => l.w * 16), 1),
-    h: Math.max(...info.layers.filter((l) => layerOn[l.index]).map((l) => l.h * 16), 1),
-  };
+  const on = info.layers.filter((l) => layerOn[l.index]);
+  const ls = on.length ? on : info.layers;
+  return { w: Math.max(...ls.map((l) => l.w * 16), 1), h: Math.max(...ls.map((l) => l.h * 16), 1) };
 }
 
 function fitToView() {
   const { w, h } = worldSize();
   const top = $('bar').offsetHeight;
-  // open at a readable zoom near the act start
-  // the leftmost ring is a good proxy for where an act starts
-  const rings = info.objects.filter((o) => o[0] === 'Ring' && o[1] > 0).sort((a, b) => a[1] - b[1]);
-  const start = rings[0] || info.objects.find((o) => o[1] > 0 && o[2] > 0);
-  const [sx, sy] = start ? [start[1], start[2]] : [w / 2, h / 2];
+  // open at a readable zoom near the act start (leftmost ring is a good proxy)
+  const rings = info.objects.filter((o) => o.name === 'Ring' && o.x > 0).sort((a, b) => a.x - b.x);
+  const start = rings[0] || info.objects.find((o) => o.x > 0 && o.y > 0);
+  const [sx, sy] = start ? [start.x, start.y] : [w / 2, h / 2];
   cam.z = Math.min(1, Math.max(0.5, innerWidth / w));
-  cam.x = sx - innerWidth / cam.z / 2;
+  cam.x = sx - innerWidth / cam.z / 3;
   cam.y = sy - (top + (innerHeight - top) / 2) / cam.z;
 }
 
-// ---- input: drag to pan, pinch / wheel to zoom ---------------------------------------------------
+// ---- input: drag to pan, pinch / wheel to zoom ---------------------------------------------------------
 const ptrs = new Map();
-let pinch = null;
-view.addEventListener('pointerdown', (e) => { view.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = null; });
+view.addEventListener('pointerdown', (e) => { view.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
 view.addEventListener('pointermove', (e) => {
   const p = ptrs.get(e.pointerId);
   if (!p) return;
@@ -258,9 +435,8 @@ function zoomAt(sx, sy, f) {
   cam.y = wy - sy / cam.z;
 }
 
-// ---- controls ------------------------------------------------------------------------------------
+// ---- controls -------------------------------------------------------------------------------------------
 $('scene').addEventListener('change', (e) => { const [c, p] = e.target.value.split(':').map(Number); loadScene(c, p); });
-$('objs').onclick = (e) => { showObjs = !showObjs; e.target.classList.toggle('on', showObjs); draw(); };
 $('labels').onclick = (e) => { showLabels = !showLabels; e.target.classList.toggle('on', showLabels); draw(); };
 $('find').addEventListener('input', (e) => { find = e.target.value.trim(); draw(); });
 $('classes').onclick = (e) => {
@@ -268,7 +444,7 @@ $('classes').onclick = (e) => {
   if (list.style.display === 'block') { list.style.display = 'none'; e.target.classList.remove('on'); return; }
   if (!info) return;
   const counts = {};
-  for (const [n] of info.objects) counts[n] = (counts[n] || 0) + 1;
+  for (const o of info.objects) counts[o.name] = (counts[o.name] || 0) + 1;
   list.innerHTML = '';
   for (const [n, k] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
     const d = document.createElement('div');
@@ -300,4 +476,4 @@ resize();
 boot().catch((e) => { console.error(e); status(`Failed: ${e.message || e}`); });
 
 // debug handle for automated tests
-window.__map = { cam, get info() { return info; }, get cache() { return cache; } };
+window.__map = { cam, get info() { return info; }, cache, stamps, show };

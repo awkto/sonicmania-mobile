@@ -3,6 +3,12 @@
 #endif
 #include "RSDK/Core/RetroEngine.hpp"
 
+#ifdef __EMSCRIPTEN__
+// map viewer hooks, defined in Web/MapViewer.cpp
+extern int32 webMapFrame;
+extern bool32 webMapPaused;
+#endif
+
 using namespace RSDK;
 
 #if RETRO_REV0U
@@ -114,6 +120,13 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
 #ifdef __EMSCRIPTEN__
         // sonicmania-mobile: hand control back to the browser every iteration (ASYNCIFY)
         emscripten_sleep(0);
+        {
+            if (::webMapPaused) { // map viewer: scene loaded, stop simulating/rendering
+                emscripten_sleep(50);
+                continue;
+            }
+            ++::webMapFrame;
+        }
 #endif
         RenderDevice::ProcessEvents();
 

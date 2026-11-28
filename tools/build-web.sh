@@ -11,6 +11,7 @@ cp build-web/dependencies/RSDKv5/RSDKv5U.js build-web/dependencies/RSDKv5/RSDKv5
 cp web/*.js web/*.html web/*.webmanifest web/*.svg dist-web/
 sed -i "s/__BUILD__/${BUILD}/g" dist-web/map.html dist-web/map.js
 cp controls/layout.json dist-web/layout.json
+cp web/object-groups.json dist-web/
 sed -i "s/__BUILD__/${BUILD}/g" dist-web/index.html dist-web/boot.js
 echo "$BUILD" > dist-web/BUILD
 echo "dist-web ready (build $BUILD)"
