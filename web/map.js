@@ -15,7 +15,7 @@ const status = (t) => { $('status').textContent = t; };
 let MFS, scenes = [], info = null, current = null, groups = {};
 let layerOn = {};
 let showLabels = false, find = '';
-const show = { backdrop: true, special: true, breakable: true, gimmicks: true, enemies: false, rings: false, logic: false };
+const show = { backdrop: true, special: true, breakable: true, gimmicks: true, enemies: true, rings: true, logic: false };
 const cache = new Map();   // "layer:L:cx:cy" -> ImageBitmap | 'pending' | null   (Map order = LRU)
 let bitmapCount = 0;
 const stamps = new Map();  // pixel hash -> ImageBitmap | 'pending'
@@ -131,6 +131,8 @@ async function loadScene(cat, pos, keepCam) {
   if (keepCam && keepCam.cam) Object.assign(cam, keepCam.cam);
   else fitToView();
   const { w, h } = worldSize();
+  const startObj = info.objects.filter((o) => o.name === 'Ring' && o.x > 0).sort((a, b) => a.x - b.x)[0];
+  renderBackdrop(startObj ? startObj.x : w / 2, startObj ? startObj.y : h / 2);
   status(`${sc.name} ${sc.id} · ${w}×${h}px · drawing objects…`);
   updateHash();
   draw();
@@ -235,14 +237,10 @@ function chunk(layer, cx, cy, L) {
   return 'pending';
 }
 
-// ---- backdrop: engine-drawn BG layers for the current view, stretched + dimmed --------------------
-function refreshBackdrop() {
-  const vw = innerWidth / cam.z, vh = innerHeight / cam.z;
-  // the engine draws one 424x240 game screen; centre it on the view (BG parallax follows camera pos)
-  const camX = Math.round(cam.x + vw / 2 - BACK_W / 2), camY = Math.round(cam.y + vh / 2 - BACK_H / 2);
-  const key = `${camX >> 3}:${camY >> 3}`;
-  if (key === backdropKey) return;
-  backdropKey = key;
+// ---- backdrop: one still image per scene, drawn by the engine's own BG layer code at the act start,
+// then stretched behind the viewport and dimmed (static: it does not follow the camera)
+function renderBackdrop(wx, wy) {
+  const camX = Math.round(wx - BACK_W / 2), camY = Math.round(wy - BACK_H / 2);
   Module._web_map_backdrop(camX, camY, BACK_W, BACK_H, backBuf);
   const px = new Uint8ClampedArray(Module.HEAPU8.buffer, backBuf, BACK_W * BACK_H * 4).slice();
   createImageBitmap(new ImageData(px, BACK_W, BACK_H)).then((bmp) => {
@@ -275,13 +273,11 @@ function draw() {
   const s = cam.z * dpr; // device px per world px
 
   if (show.backdrop) {
-    refreshBackdrop();
     if (backdrop) {
       const k = Math.max(view.width / BACK_W, view.height / BACK_H);
       g.imageSmoothingEnabled = true;
       g.drawImage(backdrop, (view.width - BACK_W * k) / 2, (view.height - BACK_H * k) / 2, BACK_W * k, BACK_H * k);
-      // dim more as you zoom out so the playfield stays readable over the big parallax art
-      g.fillStyle = `rgba(11,11,16,${(0.38 + 0.45 * (1 - Math.min(1, cam.z / 0.5))).toFixed(2)})`;
+      g.fillStyle = 'rgba(11,11,16,0.45)';
       g.fillRect(0, 0, view.width, view.height);
     }
   }

@@ -96,6 +96,11 @@ void ItemBox_Create(void *data)
         RSDK.SetSpriteAnimation(ItemBox->aniFrames, 3, &self->overlayAnimator, true, 0);
         RSDK.SetSpriteAnimation(ItemBox->aniFrames, 4, &self->debrisAnimator, true, 0);
 
+        // sonicmania-mobile: give the contents icon a valid position before the first update
+        // (the map viewer draws boxes that never ran an update; gameplay recomputes this every frame)
+        self->contentsPos.x = self->position.x;
+        self->contentsPos.y = self->position.y + (self->direction == FLIP_NONE ? -TO_FIXED(3) : TO_FIXED(3));
+
         EntityPlayer *player = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
         switch (self->type) {
             case ITEMBOX_1UP_SONIC:

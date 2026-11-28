@@ -12,6 +12,7 @@ static char webLayerNames[LAYER_COUNT][0x40];
 // and the viewer pauses the engine once a scene is loaded (saves battery on phones)
 int32 webMapFrame  = 0;
 bool32 webMapPaused = false;
+bool32 webMapCapturing = false; // set while web_map_sprite runs a Draw callback
 static char webClassNames[OBJECT_COUNT][0x40];
 
 void WebMap_SetLayerName(int32 layer, const char *name)
@@ -249,7 +250,9 @@ EMSCRIPTEN_KEEPALIVE int web_map_sprite(int32 slot, uint32 *out, int32 *meta, in
         sceneInfo.entity           = (Entity *)ent;
         sceneInfo.entitySlot       = slot;
         validDraw                  = false;
+        webMapCapturing            = true;
         drawFn();
+        webMapCapturing            = false;
         drew |= validDraw;
         memcpy(webSprFB[pass], scr->frameBuffer, sizeof(uint16) * WEBSPR_W * WEBSPR_H);
     }

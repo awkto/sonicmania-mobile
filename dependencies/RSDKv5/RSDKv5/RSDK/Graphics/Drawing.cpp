@@ -2667,8 +2667,18 @@ void RSDK::DrawBlendedFace(Vector2 *vertices, uint32 *colors, int32 vertCount, i
     }
 }
 
+#ifdef __EMSCRIPTEN__
+extern bool32 webMapCapturing; // Web/MapViewer.cpp
+#endif
+
 void RSDK::DrawSprite(Animator *animator, Vector2 *position, bool32 screenRelative)
 {
+#ifdef __EMSCRIPTEN__
+    // map viewer sprite capture: skip additive glow/static overlays (e.g. item box screen shimmer);
+    // the black/white two-pass alpha recovery cannot represent additive ink and turns it black
+    if (webMapCapturing && sceneInfo.entity && sceneInfo.entity->inkEffect == INK_ADD)
+        return;
+#endif
     if (animator && animator->frames) {
         SpriteFrame *frame = &animator->frames[animator->frameID];
         Vector2 pos;
