@@ -328,7 +328,16 @@ void SaveGame_SaveProgress(void)
                     saveRAM->saveState = SAVEGAME_COMPLETE;
                     saveRAM->zoneID    = ZONE_ERZ;
                 }
+#if MANIA_USE_PLUS
+                saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = 0; // zone done: resume at the next zone's act 1
+#endif
             }
+#if MANIA_USE_PLUS
+            else if (Zone->actID == 0) {
+                // sonicmania-mobile: act 1 cleared -> remember to resume this zone at act 2
+                saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = SAVEGAME_RESUME_PACK(Zone_GetZoneID(), ACT_2);
+            }
+#endif
 #if MANIA_USE_PLUS
         }
 #endif

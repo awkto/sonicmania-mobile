@@ -1122,7 +1122,13 @@ void MenuSetup_SaveSlot_ActionCB(void)
     }
     else {
         RSDK.SetScene("Mania Mode", "");
-        SceneInfo->listPos += TimeAttackData_GetManiaListPos(self->saveZoneID, ACT_1, self->frameID);
+        int32 resumeAct = ACT_1;
+#if MANIA_USE_PLUS
+        // sonicmania-mobile: continue at act 2 if act 1 of this zone was already cleared
+        if (saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] == SAVEGAME_RESUME_PACK(self->saveZoneID, ACT_2))
+            resumeAct = ACT_2;
+#endif
+        SceneInfo->listPos += TimeAttackData_GetManiaListPos(self->saveZoneID, resumeAct, self->frameID);
     }
 
     if (!loadingSave) {

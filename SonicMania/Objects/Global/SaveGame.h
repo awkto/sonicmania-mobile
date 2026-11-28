@@ -47,6 +47,11 @@ typedef struct {
 #endif
 } SaveRAM;
 
+// sonicmania-mobile: resume point stored in an unused zoneTimes slot (0 = none -> act 1).
+// packed as ((zone + 1) << 8) | act
+#define SAVEGAME_RESUME_SLOT          (31)
+#define SAVEGAME_RESUME_PACK(zone, act) ((((zone) + 1) << 8) | (act))
+
 // Object Class
 struct ObjectSaveGame {
 #if !MANIA_USE_PLUS
