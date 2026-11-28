@@ -13,6 +13,8 @@ target_compile_options(RetroEngine PRIVATE ${EM_FLAGS})
 target_link_options(RetroEngine PRIVATE
     ${EM_FLAGS}
     -sASYNCIFY=1
+    -sEMULATE_FUNCTION_POINTER_CASTS=1
+    -sBINARYEN_EXTRA_PASSES=--pass-arg=max-func-params@32
     -sASYNCIFY_STACK_SIZE=65536
     -sALLOW_MEMORY_GROWTH=1
     -sINITIAL_MEMORY=268435456
@@ -25,5 +27,6 @@ target_link_options(RetroEngine PRIVATE
     -sEXPORTED_FUNCTIONS=_main,_web_set_touchpad
     -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS
     -lidbfs.js
+    --profiling-funcs
 )
 set_target_properties(RetroEngine PROPERTIES SUFFIX ".js")
