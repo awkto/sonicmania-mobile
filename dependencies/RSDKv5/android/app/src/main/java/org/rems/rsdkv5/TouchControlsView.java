@@ -1,0 +1,271 @@
+package org.rems.rsdkv5;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.util.Log;
+import android.util.SparseArray;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * sonicmania-mobile: on-screen gamepad. Layout comes from assets/controls_layout.json
+ * (shared with the web build, see controls/layout.json). Pressed buttons are sent to the
+ * engine as a bitmask via RSDK.nativeSetTouchPad -> InputDeviceTouchPad.
+ */
+public class TouchControlsView extends View {
+    // must match TouchPadButtons in PDBInputDevice.hpp
+    static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, A = 16, B = 32, X = 64, Y = 128, START = 256, SELECT = 512;
+
+    private static final int CTRL_NONE = 0, CTRL_DPAD = 1, CTRL_BUTTONS = 2;
+
+    private final boolean overlay;
+    private JSONObject cfg;
+
+    // resolved geometry in px
+    private float dpadX, dpadY, dpadR, dpadDead;
+    private float abxyX, abxyY, abxySpread, btnR;
+    private final RectF startRect = new RectF(), selectRect = new RectF();
+    private float opacity = 1f;
+
+    // per pointer: which control captured it and what it currently presses
+    private final SparseArray<int[]> pointers = new SparseArray<>();
+    private int mask = 0;
+
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+
+    public TouchControlsView(Context ctx, boolean overlay) {
+        super(ctx);
+        this.overlay = overlay;
+        try (InputStream in = ctx.getAssets().open("controls_layout.json")) {
+            byte[] buf = new byte[in.available()];
+            int n = in.read(buf);
+            cfg = new JSONObject(new String(buf, 0, n, StandardCharsets.UTF_8)).getJSONObject(overlay ? "landscape" : "portrait");
+        } catch (Exception e) {
+            Log.e("RSDKv5-J", "controls layout load failed", e);
+            cfg = new JSONObject();
+        }
+        stroke.setStyle(Paint.Style.STROKE);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        setHapticFeedbackEnabled(true);
+        if (!overlay)
+            setBackgroundColor(Color.rgb(18, 18, 24));
+    }
+
+    private float f(String obj, String key, float def) {
+        JSONObject o = cfg.optJSONObject(obj);
+        return o == null ? def : (float) o.optDouble(key, def);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        float u = Math.min(w, h);
+        dpadX = f("dpad", "x", 0.25f) * w;
+        dpadY = f("dpad", "y", 0.6f) * h;
+        dpadR = f("dpad", "r", 0.2f) * u;
+        dpadDead = f("dpad", "deadzone", 0.22f) * dpadR;
+        abxyX = f("abxy", "x", 0.75f) * w;
+        abxyY = f("abxy", "y", 0.6f) * h;
+        abxySpread = f("abxy", "spread", 0.115f) * u;
+        btnR = f("abxy", "r", 0.075f) * u;
+        setRect(selectRect, "select", w, h, u);
+        setRect(startRect, "start", w, h, u);
+        opacity = (float) cfg.optDouble("opacity", overlay ? 0.45 : 1.0);
+        stroke.setStrokeWidth(u * 0.006f);
+    }
+
+    private void setRect(RectF r, String name, int w, int h, float u) {
+        float cx = f(name, "x", 0.5f) * w, cy = f(name, "y", 0.1f) * h;
+        float hw = f(name, "w", 0.15f) * u / 2, hh = f(name, "h", 0.05f) * u / 2;
+        r.set(cx - hw, cy - hh, cx + hw, cy + hh);
+    }
+
+    // ---- hit testing -------------------------------------------------------------------------
+
+    private int dpadMask(float x, float y) {
+        float dx = x - dpadX, dy = y - dpadY;
+        if (dx * dx + dy * dy < dpadDead * dpadDead)
+            return 0;
+        double ang = Math.toDegrees(Math.atan2(-dy, dx)); // 0 = right, 90 = up
+        if (ang < 0) ang += 360;
+        int sector = (int) Math.floor(((ang + 22.5) % 360) / 45); // 8-way
+        switch (sector) {
+            case 0: return RIGHT;
+            case 1: return RIGHT | UP;
+            case 2: return UP;
+            case 3: return UP | LEFT;
+            case 4: return LEFT;
+            case 5: return LEFT | DOWN;
+            case 6: return DOWN;
+            default: return DOWN | RIGHT;
+        }
+    }
+
+    private float[] buttonPos(int bit) {
+        switch (bit) {
+            case A: return new float[] { abxyX, abxyY + abxySpread };
+            case B: return new float[] { abxyX + abxySpread, abxyY };
+            case X: return new float[] { abxyX - abxySpread, abxyY };
+            default: return new float[] { abxyX, abxyY - abxySpread }; // Y
+        }
+    }
+
+    private int buttonsMask(float x, float y) {
+        // nearest face button, generous radius so thumbs between two buttons still hit one
+        int best = 0;
+        float bestD = btnR * 1.45f;
+        for (int bit : new int[] { A, B, X, Y }) {
+            float[] p = buttonPos(bit);
+            float d = (float) Math.hypot(x - p[0], y - p[1]);
+            if (d < bestD) { bestD = d; best = bit; }
+        }
+        return best;
+    }
+
+    private boolean inRect(RectF r, float x, float y) {
+        float pad = r.height() * 0.6f;
+        return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+    }
+
+    /** Returns {control, mask} for a new touch. */
+    private int[] capture(float x, float y) {
+        if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
+            return new int[] { CTRL_DPAD, dpadMask(x, y) };
+        if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
+        if (inRect(selectRect, x, y)) return new int[] { CTRL_NONE, SELECT };
+        if (Math.hypot(x - abxyX, y - abxyY) < abxySpread + btnR * 1.6f)
+            return new int[] { CTRL_BUTTONS, buttonsMask(x, y) };
+        // loose fallback: left half steers, right half jumps
+        if (!overlay && x < getWidth() / 2f) return new int[] { CTRL_DPAD, dpadMask(x, y) };
+        if (!overlay) return new int[] { CTRL_BUTTONS, A };
+        return new int[] { CTRL_NONE, 0 };
+    }
+
+    private void update(int[] p, float x, float y) {
+        if (p[0] == CTRL_DPAD) p[1] = dpadMask(x, y);
+        else if (p[0] == CTRL_BUTTONS) {
+            int m = buttonsMask(x, y);
+            if (m != 0) p[1] = m; // slide between face buttons, keep last when drifting off
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        int action = e.getActionMasked();
+        int idx = e.getActionIndex();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN:
+                pointers.put(e.getPointerId(idx), capture(e.getX(idx), e.getY(idx)));
+                break;
+            case MotionEvent.ACTION_MOVE:
+                for (int i = 0; i < e.getPointerCount(); i++) {
+                    int[] p = pointers.get(e.getPointerId(i));
+                    if (p != null) update(p, e.getX(i), e.getY(i));
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                pointers.remove(e.getPointerId(idx));
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                pointers.clear();
+                break;
+        }
+        int newMask = 0;
+        for (int i = 0; i < pointers.size(); i++) newMask |= pointers.valueAt(i)[1];
+        if (newMask != mask) {
+            if ((newMask & ~mask) != 0)
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            mask = newMask;
+            RSDK.nativeSetTouchPad(mask);
+            invalidate();
+        }
+        return true;
+    }
+
+    public void release() {
+        pointers.clear();
+        mask = 0;
+        RSDK.nativeSetTouchPad(0);
+        invalidate();
+    }
+
+    // ---- drawing -----------------------------------------------------------------------------
+
+    private int col(int rgb, float a) {
+        return Color.argb((int) (255 * a * opacity), Color.red(rgb), Color.green(rgb), Color.blue(rgb));
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int base = Color.rgb(70, 72, 90), lit = Color.rgb(140, 150, 230), edge = Color.rgb(200, 200, 220);
+
+        // d-pad: rounded cross, each arm lit separately
+        float arm = dpadR * 0.36f;
+        fill.setColor(col(Color.rgb(40, 42, 55), 0.9f));
+        c.drawCircle(dpadX, dpadY, dpadR * 1.08f, fill);
+        int[][] arms = { { UP, 0, -1 }, { DOWN, 0, 1 }, { LEFT, -1, 0 }, { RIGHT, 1, 0 } };
+        for (int[] a : arms) {
+            boolean on = (mask & a[0]) != 0;
+            fill.setColor(col(on ? lit : base, 1f));
+            float cx = dpadX + a[1] * dpadR * 0.55f, cy = dpadY + a[2] * dpadR * 0.55f;
+            float hw = a[1] != 0 ? dpadR * 0.47f : arm, hh = a[2] != 0 ? dpadR * 0.47f : arm;
+            c.drawRoundRect(cx - hw, cy - hh, cx + hw, cy + hh, arm * 0.35f, arm * 0.35f, fill);
+            // arrow
+            fill.setColor(col(edge, 0.8f));
+            float tx = dpadX + a[1] * dpadR * 0.72f, ty = dpadY + a[2] * dpadR * 0.72f, s = arm * 0.45f;
+            path.reset();
+            path.moveTo(tx + a[1] * s, ty + a[2] * s);
+            path.lineTo(tx - a[1] * s * 0.6f + a[2] * s, ty - a[2] * s * 0.6f + a[1] * s);
+            path.lineTo(tx - a[1] * s * 0.6f - a[2] * s, ty - a[2] * s * 0.6f - a[1] * s);
+            path.close();
+            c.drawPath(path, fill);
+        }
+        fill.setColor(col(base, 1f));
+        c.drawRect(dpadX - arm, dpadY - arm, dpadX + arm, dpadY + arm, fill);
+
+        // face buttons (Xbox layout: A bottom, B right, X left, Y top)
+        text.setTextSize(btnR * 0.9f);
+        String[] names = { "A", "B", "X", "Y" };
+        int[] bits = { A, B, X, Y };
+        int[] tints = { Color.rgb(90, 190, 110), Color.rgb(220, 90, 90), Color.rgb(90, 140, 230), Color.rgb(230, 200, 80) };
+        for (int i = 0; i < 4; i++) {
+            float[] p = buttonPos(bits[i]);
+            boolean on = (mask & bits[i]) != 0;
+            fill.setColor(col(on ? tints[i] : base, 1f));
+            c.drawCircle(p[0], p[1], btnR, fill);
+            stroke.setColor(col(tints[i], 0.9f));
+            c.drawCircle(p[0], p[1], btnR, stroke);
+            text.setColor(col(on ? Color.WHITE : tints[i], 1f));
+            c.drawText(names[i], p[0], p[1] - (text.descent() + text.ascent()) / 2, text);
+        }
+
+        // start / select pills
+        drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
+        drawPill(c, startRect, "START", (mask & START) != 0, base, lit, edge);
+    }
+
+    private void drawPill(Canvas c, RectF r, String label, boolean on, int base, int lit, int edge) {
+        fill.setColor(col(on ? lit : base, 1f));
+        float rad = r.height() / 2;
+        c.drawRoundRect(r, rad, rad, fill);
+        text.setTextSize(r.height() * 0.5f);
+        text.setColor(col(edge, 1f));
+        c.drawText(label, r.centerX(), r.centerY() - (text.descent() + text.ascent()) / 2, text);
+    }
+}

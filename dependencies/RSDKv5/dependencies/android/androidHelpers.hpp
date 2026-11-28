@@ -39,6 +39,7 @@ class GameActivityKeyEvent;
 
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint action, jfloat x, jfloat y);
 extern "C" JNIEXPORT jbyteArray JNICALL jnifunc(nativeLoadFile, RSDK, jstring file);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask);
 
 void AndroidCommandCallback(android_app *app, int32 cmd);
 bool AndroidKeyDownCallback(GameActivity *activity, const GameActivityKeyEvent *event);

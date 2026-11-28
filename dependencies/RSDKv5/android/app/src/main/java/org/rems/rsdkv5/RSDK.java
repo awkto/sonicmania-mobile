@@ -67,7 +67,10 @@ public class RSDK extends GameActivity {
 
         if (SDK_INT >= Build.VERSION_CODES.P) {
             getWindow()
-                    .getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    .getAttributes().layoutInDisplayCutoutMode = BuildConfig.PORTRAIT
+                            // portrait: keep the game screen below the camera punch-hole
+                            ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+                            : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
 
         View decorView = getWindow().getDecorView();
@@ -126,18 +129,65 @@ public class RSDK extends GameActivity {
         super.onCreate(savedInstanceState);
     }
 
+    private TouchControlsView touchControls;
+
+    /** sonicmania-mobile: FrameLayout that is always width x (width * 3/4) -- the 4:3 game screen. */
+    static class AspectFrameLayout extends FrameLayout {
+        AspectFrameLayout(android.content.Context ctx) { super(ctx); }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int w = View.MeasureSpec.getSize(widthSpec);
+            int h = w * 3 / 4;
+            super.onMeasure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        }
+    }
+
     @Override
     protected void onCreateSurfaceView() {
         this.mSurfaceView = new GameActivity.InputEnabledSurfaceView(this);
-        FrameLayout frameLayout = new FrameLayout(this);
         this.contentViewId = ViewCompat.generateViewId();
-        frameLayout.setId(this.contentViewId);
-        frameLayout.addView(this.mSurfaceView);
-        frameLayout.addView(loadingIcon);
-        this.setContentView(frameLayout);
-        frameLayout.requestFocus();
+
+        if (BuildConfig.PORTRAIT) {
+            // sonicmania-mobile: 4:3 game on top, touch controls fill the rest
+            android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+            root.setOrientation(android.widget.LinearLayout.VERTICAL);
+            root.setBackgroundColor(android.graphics.Color.BLACK);
+            root.setId(this.contentViewId);
+
+            AspectFrameLayout game = new AspectFrameLayout(this);
+            game.addView(this.mSurfaceView);
+            game.addView(loadingIcon);
+            root.addView(game, new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            touchControls = new TouchControlsView(this, false);
+            root.addView(touchControls, new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            this.setContentView(root);
+            root.requestFocus();
+        } else {
+            FrameLayout frameLayout = new FrameLayout(this);
+            frameLayout.setId(this.contentViewId);
+            frameLayout.addView(this.mSurfaceView);
+            frameLayout.addView(loadingIcon);
+            touchControls = new TouchControlsView(this, true);
+            frameLayout.addView(touchControls);
+            this.setContentView(frameLayout);
+            frameLayout.requestFocus();
+        }
         this.mSurfaceView.getHolder().addCallback(this);
         ViewCompat.setOnApplyWindowInsetsListener(this.mSurfaceView, this);
+    }
+
+    @Override
+    protected void onPause() {
+        if (touchControls != null)
+            touchControls.release();
+        super.onPause();
     }
 
     @Override
@@ -223,6 +273,7 @@ public class RSDK extends GameActivity {
 
     public static native byte[] nativeLoadFile(String file);
     public static native void nativeOnTouch(int fingerID, int action, float x, float y);
+    public static native void nativeSetTouchPad(int mask);
 
     public int getFD(byte[] file, byte mode) {
         String filepath = new String(file);

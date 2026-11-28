@@ -8,6 +8,7 @@
 //#include "RetroEngine.hpp"
 #endif
 
+#include "EmbeddedShaders.hpp"
 #include <chrono>
 
 #if RETRO_PLATFORM == RETRO_SWITCH
@@ -339,8 +340,15 @@ bool RenderDevice::InitGraphicsAPI()
 #else
         int32 screenWidth = (int32)((viewAspect * videoSettings.pixHeight) + 3) & 0xFFFFFFFC;
 #endif
+#if RETRO_PLATFORM == RETRO_ANDROID
+        // sonicmania-mobile: let the screen go narrower than pixWidth (424) so a 4:3 portrait
+        // viewport renders natively at 320x240 instead of letterboxing a 16:9 image inside it.
+        if (screenWidth < 320)
+            screenWidth = 320;
+#else
         if (screenWidth < videoSettings.pixWidth)
             screenWidth = videoSettings.pixWidth;
+#endif
 
 #if !RETRO_USE_ORIGINAL_CODE
         if (customSettings.maxPixWidth && screenWidth > customSettings.maxPixWidth)
@@ -909,18 +917,26 @@ void RenderDevice::LoadShader(const char *fileName, bool32 linear)
     GLuint vert, frag;
     sprintf_s(fullFilePath, sizeof(fullFilePath), "Data/Shaders/OGL/None.vs");
     InitFileInfo(&info);
-    if (LoadFile(&info, fullFilePath, FMODE_RB)) {
+    // sonicmania-mobile: fall back to shaders compiled into the engine (no GLShaders mod needed)
+    const char *embedded = NULL;
+    bool32 loaded        = LoadFile(&info, fullFilePath, FMODE_RB);
+    if (!loaded)
+        embedded = FindEmbeddedShader(fullFilePath);
+    if (loaded || embedded) {
         uint8 *fileData = NULL;
-        AllocateStorage((void **)&fileData, info.fileSize + 1, DATASET_TMP, false);
-        ReadBytes(&info, fileData, info.fileSize);
-        fileData[info.fileSize] = 0;
-        CloseFile(&info);
+        if (loaded) {
+            AllocateStorage((void **)&fileData, info.fileSize + 1, DATASET_TMP, false);
+            ReadBytes(&info, fileData, info.fileSize);
+            fileData[info.fileSize] = 0;
+            CloseFile(&info);
+        }
 
-        const GLchar *glchar[] = { _GLVERSION, _GLDEFINE, _glVPrecision, (const GLchar *)fileData };
+        const GLchar *glchar[] = { _GLVERSION, _GLDEFINE, _glVPrecision, loaded ? (const GLchar *)fileData : embedded };
         vert                   = glCreateShader(GL_VERTEX_SHADER);
         glShaderSource(vert, 4, glchar, NULL);
         glCompileShader(vert);
-        RemoveStorageEntry((void **)&fileData);
+        if (fileData)
+            RemoveStorageEntry((void **)&fileData);
 
         glGetShaderiv(vert, GL_COMPILE_STATUS, &success);
         if (!success) {
@@ -934,18 +950,25 @@ void RenderDevice::LoadShader(const char *fileName, bool32 linear)
 
     sprintf_s(fullFilePath, sizeof(fullFilePath), "Data/Shaders/OGL/%s.fs", fileName);
     InitFileInfo(&info);
-    if (LoadFile(&info, fullFilePath, FMODE_RB)) {
+    embedded = NULL;
+    loaded   = LoadFile(&info, fullFilePath, FMODE_RB);
+    if (!loaded)
+        embedded = FindEmbeddedShader(fullFilePath);
+    if (loaded || embedded) {
         uint8 *fileData = NULL;
-        AllocateStorage((void **)&fileData, info.fileSize + 1, DATASET_TMP, false);
-        ReadBytes(&info, fileData, info.fileSize);
-        fileData[info.fileSize] = 0;
-        CloseFile(&info);
+        if (loaded) {
+            AllocateStorage((void **)&fileData, info.fileSize + 1, DATASET_TMP, false);
+            ReadBytes(&info, fileData, info.fileSize);
+            fileData[info.fileSize] = 0;
+            CloseFile(&info);
+        }
 
-        const GLchar *glchar[] = { _GLVERSION, _GLDEFINE, _glFPrecision, (const GLchar *)fileData };
+        const GLchar *glchar[] = { _GLVERSION, _GLDEFINE, _glFPrecision, loaded ? (const GLchar *)fileData : embedded };
         frag                   = glCreateShader(GL_FRAGMENT_SHADER);
         glShaderSource(frag, 4, glchar, NULL);
         glCompileShader(frag);
-        RemoveStorageEntry((void **)&fileData);
+        if (fileData)
+            RemoveStorageEntry((void **)&fileData);
 
         glGetShaderiv(frag, GL_COMPILE_STATUS, &success);
         if (!success) {

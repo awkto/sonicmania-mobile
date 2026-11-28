@@ -205,6 +205,9 @@ JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint action, jf
     }
 }
 
+// sonicmania-mobile: button bitmask from the on-screen touch controls (see TouchPadButtons)
+JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask) { RSDK::SKU::touchPadMask = mask; }
+
 JNIEXPORT jbyteArray JNICALL jnifunc(nativeLoadFile, RSDK, jstring file) {
     const char* path = env->GetStringUTFChars(file, NULL);
     FileInfo info;
