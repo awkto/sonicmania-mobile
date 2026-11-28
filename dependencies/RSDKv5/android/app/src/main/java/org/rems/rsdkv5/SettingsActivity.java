@@ -71,6 +71,14 @@ public class SettingsActivity extends AppCompatActivity {
         restartNote.setTag(restart);
         updateRestartNote();
 
+        SwitchCompat fullscreen = new SwitchCompat(this);
+        fullscreen.setText("Fullscreen (hide status and navigation bars)");
+        fullscreen.setTextColor(Color.WHITE);
+        fullscreen.setChecked(Prefs.fullscreen(this));
+        fullscreen.setPadding(0, dp(10), 0, dp(10));
+        fullscreen.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("fullscreen", on).apply());
+        list.addView(fullscreen);
+
         // --- controls
         section("Controls");
         SwitchCompat haptics = new SwitchCompat(this);
@@ -79,6 +87,17 @@ public class SettingsActivity extends AppCompatActivity {
         haptics.setChecked(Prefs.haptics(this));
         haptics.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("haptics", on).apply());
         list.addView(haptics);
+
+        note("Fast-forward speed (the >> button)");
+        RadioGroup ff = new RadioGroup(this);
+        ff.setOrientation(RadioGroup.HORIZONTAL);
+        for (int sp = 2; sp <= 5; sp++) {
+            RadioButton r = radio(sp + "x", 100 + sp);
+            ff.addView(r);
+        }
+        ff.check(100 + Prefs.ffSpeed(this));
+        ff.setOnCheckedChangeListener((g, id) -> Prefs.get(this).edit().putInt("ffSpeed", id - 100).apply());
+        list.addView(ff);
 
         note("Landscape control opacity");
         SeekBar opacity = new SeekBar(this);

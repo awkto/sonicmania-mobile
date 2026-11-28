@@ -35,6 +35,11 @@ public class TouchControlsView extends View {
     private boolean haptics = true;
     private float gearX, gearY, gearR;
     private static final int GEAR = 1 << 30; // UI-only pseudo button, never sent to the engine
+    private static final int FF = 1 << 29;   // UI-only: fast-forward toggle
+    private static final int UI_BITS = GEAR | FF;
+    private float ffX, ffY, ffR;
+    private boolean ffOn = false;
+    private int ffSpeed = 3;
 
     // resolved geometry in px
     private float dpadX, dpadY, dpadR, dpadDead;
@@ -94,6 +99,9 @@ public class TouchControlsView extends View {
         gearX = f("settings", "x", 0.07f) * w;
         gearY = f("settings", "y", 0.08f) * h;
         gearR = f("settings", "r", 0.045f) * u;
+        ffX = f("ff", "x", 0.93f) * w;
+        ffY = f("ff", "y", 0.08f) * h;
+        ffR = f("ff", "r", 0.045f) * u;
         stroke.setStrokeWidth(u * 0.006f);
     }
 
@@ -152,6 +160,8 @@ public class TouchControlsView extends View {
 
     public void reloadPrefs() {
         haptics = Prefs.haptics(getContext());
+        ffSpeed = Prefs.ffSpeed(getContext());
+        RSDK.nativeSetGameSpeed(ffOn ? ffSpeed : 1);
         if (getWidth() > 0)
             onSizeChanged(getWidth(), getHeight(), 0, 0);
         invalidate();
@@ -161,6 +171,8 @@ public class TouchControlsView extends View {
     private int[] capture(float x, float y) {
         if (Math.hypot(x - gearX, y - gearY) < gearR * 1.6f)
             return new int[] { CTRL_NONE, GEAR };
+        if (Math.hypot(x - ffX, y - ffY) < ffR * 1.6f)
+            return new int[] { CTRL_NONE, FF };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
             return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
@@ -202,6 +214,11 @@ public class TouchControlsView extends View {
                 pointers.remove(e.getPointerId(idx));
                 if (p != null && p[1] == GEAR && openSettings != null)
                     openSettings.run();
+                if (p != null && p[1] == FF) {
+                    ffOn = !ffOn;
+                    RSDK.nativeSetGameSpeed(ffOn ? ffSpeed : 1);
+                    invalidate();
+                }
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
@@ -214,7 +231,7 @@ public class TouchControlsView extends View {
             if (haptics && (newMask & ~mask) != 0)
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             mask = newMask;
-            RSDK.nativeSetTouchPad(mask & ~GEAR);
+            RSDK.nativeSetTouchPad(mask & ~UI_BITS);
             invalidate();
         }
         return true;
@@ -278,6 +295,7 @@ public class TouchControlsView extends View {
         }
 
         drawGear(c, (mask & GEAR) != 0, base, lit, edge);
+        drawFF(c, ffOn || (mask & FF) != 0, base, lit, edge);
 
         // start / select pills
         drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
@@ -297,6 +315,27 @@ public class TouchControlsView extends View {
         c.drawCircle(gearX, gearY, rOut * 0.95f, fill);
         fill.setColor(col(on ? lit : base, 1f));
         c.drawCircle(gearX, gearY, rIn * 0.7f, fill);
+    }
+
+    private void drawFF(Canvas c, boolean on, int base, int lit, int edge) {
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(ffX, ffY, ffR, fill);
+        fill.setColor(col(on ? Color.WHITE : edge, 0.95f));
+        float s = ffR * 0.42f;
+        for (int i = 0; i < 2; i++) {
+            float ox = ffX - s * 0.9f + i * s * 0.95f;
+            path.reset();
+            path.moveTo(ox, ffY - s);
+            path.lineTo(ox + s, ffY);
+            path.lineTo(ox, ffY + s);
+            path.close();
+            c.drawPath(path, fill);
+        }
+        if (ffOn) {
+            text.setTextSize(ffR * 0.7f);
+            text.setColor(col(lit, 1f));
+            c.drawText(ffSpeed + "x", ffX, ffY + ffR + text.getTextSize() * 1.05f, text);
+        }
     }
 
     private void drawPill(Canvas c, RectF r, String label, boolean on, int base, int lit, int edge) {

@@ -28,6 +28,8 @@ fetch(`layout.json?v=${BUILD}`).then((r) => r.json()).then((layout) => {
     if (window.Module && Module._web_set_touchpad) Module._web_set_touchpad(m);
   }, openSettings);
   controls.haptics = store.get('haptics', '1') === '1';
+  controls.ffSpeed = Number(store.get('ffSpeed', '3'));
+  controls.onSpeed = (sp) => { if (window.Module && Module._web_set_game_speed) Module._web_set_game_speed(sp); };
 }).catch((e) => console.error('layout.json', e));
 addEventListener('blur', () => controls && controls.release());
 document.addEventListener('visibilitychange', () => { if (document.hidden && controls) controls.release(); });
@@ -157,12 +159,17 @@ function openSettings() {
   if (controls) controls.release();
   $('set-layout').value = layoutMode;
   $('set-haptics').checked = store.get('haptics', '1') === '1';
+  $('set-ff').value = store.get('ffSpeed', '3');
   $('settings').classList.remove('hidden');
 }
 $('set-close').addEventListener('click', () => $('settings').classList.add('hidden'));
 $('set-haptics').addEventListener('change', (e) => {
   store.set('haptics', e.target.checked ? '1' : '0');
   if (controls) controls.haptics = e.target.checked;
+});
+$('set-ff').addEventListener('change', (e) => {
+  store.set('ffSpeed', e.target.value);
+  if (controls) { controls.ffSpeed = Number(e.target.value); controls.applySpeed(); controls.draw(); }
 });
 $('set-layout').addEventListener('change', async (e) => {
   store.set('layout', e.target.value);

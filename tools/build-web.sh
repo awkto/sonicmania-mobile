@@ -9,6 +9,7 @@ cmake --build build-web -j"$(nproc)"
 rm -rf dist-web && mkdir -p dist-web
 cp build-web/dependencies/RSDKv5/RSDKv5U.js build-web/dependencies/RSDKv5/RSDKv5U.wasm dist-web/
 cp web/*.js web/*.html web/*.webmanifest web/*.svg dist-web/
+sed -i "s/__BUILD__/${BUILD}/g" dist-web/map.html dist-web/map.js
 cp controls/layout.json dist-web/layout.json
 sed -i "s/__BUILD__/${BUILD}/g" dist-web/index.html dist-web/boot.js
 echo "$BUILD" > dist-web/BUILD

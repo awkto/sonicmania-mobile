@@ -162,6 +162,10 @@ void BSS_Message_State_WaitPerfect(void)
 {
     RSDK_THIS(BSS_Message);
 
+    // sonicmania-mobile: a button press skips the PERFECT wait
+    if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyStart.press)
+        self->timer = 179;
+
     if (++self->timer >= 180) {
         self->timer = 0;
         self->state = BSS_Message_State_MsgFinished;

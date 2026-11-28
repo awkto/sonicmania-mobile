@@ -61,6 +61,7 @@
 <div id="overlay">
   <div class="card">
     <h1>Mania Mobile</h1>
+    <p><a href="map.html" style="color:var(--accent)">Level map viewer →</a></p>
     <p id="intro">This page contains no game data. Pick the <b>Data.rsdk</b> from your own copy of the game.
       It stays in this browser (stored locally) so you only do this once.</p>
     <div id="status"></div>
@@ -77,6 +78,9 @@
       <select id="set-layout"><option value="portrait">Portrait (4:3 + controls)</option><option value="landscape">Landscape</option></select>
     </label>
     <label class="row"><span>Vibrate on press</span><input type="checkbox" id="set-haptics"></label>
+    <label class="row">Fast-forward speed
+      <select id="set-ff"><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option></select>
+    </label>
     <p>Changing layout reloads the page (progress is saved first).</p>
     <button class="btn" id="set-close">Back to game</button>
   </div>

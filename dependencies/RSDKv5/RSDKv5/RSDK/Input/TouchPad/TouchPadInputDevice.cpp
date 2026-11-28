@@ -87,4 +87,6 @@ void RSDK::SKU::InitTouchPadInputAPI()
 #include <emscripten.h>
 // called from web/controls.js
 extern "C" EMSCRIPTEN_KEEPALIVE void web_set_touchpad(int mask) { RSDK::SKU::touchPadMask = mask; }
+// fast-forward: 1 = normal, N = N game updates per frame
+extern "C" EMSCRIPTEN_KEEPALIVE void web_set_game_speed(int speed) { RSDK::engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }
 #endif

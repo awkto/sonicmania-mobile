@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Mania Maps</title>
+<style>
+  :root { --bg: #0b0b10; --panel: #15151d; --line: #2a2a38; --fg: #e8e8f0; --muted: #9a9ab0; --accent: #8c96e6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden;
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  #bar { position: fixed; left: 0; right: 0; top: 0; z-index: 5; background: var(--panel);
+    border-bottom: 1px solid var(--line); padding: calc(6px + env(safe-area-inset-top)) 8px 6px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  select, button, input[type=search] { background: #22222e; color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 9px; font: inherit; min-height: 34px; }
+  select { flex: 1; min-width: 0; }
+  button { cursor: pointer; }
+  button.on { background: var(--accent); color: #0c0c14; border-color: var(--accent); font-weight: 600; }
+  .chip { padding: 5px 9px; min-height: 30px; font-size: 13px; }
+  input[type=search] { flex: 1; min-width: 0; }
+  #view { position: fixed; inset: 0; touch-action: none; display: block; cursor: grab; z-index: 1; }
+  #status { position: fixed; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 5; background: rgba(21,21,29,.9);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: var(--muted); font-size: 12px; max-width: calc(100% - 16px); }
+  #enginebox { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; }
+  #gate { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.9); }
+  #gate .card { max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  #gate a { color: var(--accent); }
+  #list { display: none; position: fixed; right: 8px; z-index: 6; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; max-height: 50vh; overflow: auto; padding: 6px; min-width: 200px; }
+  #list div { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #list div:hover, #list div.sel { background: #2a2a38; }
+  #list span { color: var(--muted); }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar">
+  <div class="row">
+    <a href="./" style="color:var(--accent);text-decoration:none;font-weight:700;padding:0 4px">◀ Game</a>
+    <select id="scene"><option>Loading…</option></select>
+  </div>
+  <div class="row" id="layers"></div>
+  <div class="row">
+    <button class="chip on" id="objs">Objects</button>
+    <button class="chip" id="labels">Labels</button>
+    <input type="search" id="find" placeholder="Find object (e.g. Ring, Monitor)">
+    <button class="chip" id="classes">List</button>
+  </div>
+</div>
+<div id="list"></div>
+<div id="status">Starting…</div>
+<div id="gate"><div class="card"><h2 style="margin-top:0">No game data yet</h2>
+  <p>The map viewer reads the Data.rsdk stored by the game page in this browser. Open the <a href="./">game page</a>, choose your Data.rsdk once, then come back.</p></div></div>
+<div id="enginebox"><canvas id="engine"></canvas></div>
+<script src="map.js?v=__BUILD__"></script>
+</body>
+</html>

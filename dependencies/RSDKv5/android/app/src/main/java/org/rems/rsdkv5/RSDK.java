@@ -59,7 +59,19 @@ public class RSDK extends GameActivity {
         pixHeight = height;
     }
 
+    private boolean fullscreen = true;
+
     private void hideSystemUI() {
+        View decorView = getWindow().getDecorView();
+        WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), decorView);
+        if (!fullscreen) {
+            // settings: keep status + navigation bars visible, lay the game out between them
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+            controller.show(WindowInsetsCompat.Type.systemBars());
+            getWindow().setStatusBarColor(android.graphics.Color.BLACK);
+            getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
+            return;
+        }
         if (SDK_INT >= Build.VERSION_CODES.P) {
             getWindow().getAttributes().layoutInDisplayCutoutMode = portrait
                     // portrait: keep the game screen below the camera punch-hole
@@ -67,8 +79,7 @@ public class RSDK extends GameActivity {
                     : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
 
-        View decorView = getWindow().getDecorView();
-        WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(), decorView);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         controller.hide(WindowInsetsCompat.Type.systemBars());
         controller.hide(WindowInsetsCompat.Type.displayCutout());
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -77,6 +88,7 @@ public class RSDK extends GameActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         portrait = Prefs.portrait(this);
+        fullscreen = Prefs.fullscreen(this);
         setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
@@ -87,10 +99,10 @@ public class RSDK extends GameActivity {
             finish();
         }
 
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         hideSystemUI();
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        if (fullscreen)
+            getWindow().setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         try {
@@ -163,7 +175,14 @@ public class RSDK extends GameActivity {
 
     @Override
     protected void onResume() {
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        boolean fs = Prefs.fullscreen(this);
+        if (fs != fullscreen) {
+            fullscreen = fs;
+            if (fs)
+                getWindow().setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            else
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        }
         hideSystemUI();
         if (touchControls != null)
             touchControls.reloadPrefs();
@@ -233,6 +252,7 @@ public class RSDK extends GameActivity {
     public static native byte[] nativeLoadFile(String file);
     public static native void nativeOnTouch(int fingerID, int action, float x, float y);
     public static native void nativeSetTouchPad(int mask);
+    public static native void nativeSetGameSpeed(int speed);
 
     // ---- file access for the engine (paths are relative to baseDir) ---------------------------
 

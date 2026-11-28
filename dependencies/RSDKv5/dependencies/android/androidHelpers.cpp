@@ -208,6 +208,9 @@ JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint action, jf
 // sonicmania-mobile: button bitmask from the on-screen touch controls (see TouchPadButtons)
 JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask) { RSDK::SKU::touchPadMask = mask; }
 
+// sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
+JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }
+
 JNIEXPORT jbyteArray JNICALL jnifunc(nativeLoadFile, RSDK, jstring file) {
     const char* path = env->GetStringUTFChars(file, NULL);
     FileInfo info;

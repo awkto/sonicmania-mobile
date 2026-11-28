@@ -5,10 +5,15 @@
 
 const PAD = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, A: 16, B: 32, X: 64, Y: 128, START: 256, SELECT: 512 };
 const GEAR = 1 << 30; // UI-only, opens settings, never sent to the engine
+const FF = 1 << 29;   // UI-only, fast-forward toggle
+const UI_BITS = GEAR | FF;
 
 class TouchControls {
   constructor(canvas, layout, overlay, onMask, onSettings) {
     this.onSettings = onSettings;
+    this.ffOn = false;
+    this.ffSpeed = 3;
+    this.onSpeed = null;
     this.haptics = true;
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
@@ -54,6 +59,9 @@ class TouchControls {
     this.gearX = this.f('settings', 'x', 0.07) * w;
     this.gearY = this.f('settings', 'y', 0.08) * h;
     this.gearR = this.f('settings', 'r', 0.045) * u;
+    this.ffX = this.f('ff', 'x', 0.93) * w;
+    this.ffY = this.f('ff', 'y', 0.08) * h;
+    this.ffR = this.f('ff', 'r', 0.045) * u;
     this.opacity = typeof this.cfg.opacity === 'number' ? this.cfg.opacity : this.overlay ? 0.45 : 1;
     this.draw();
   }
@@ -93,6 +101,7 @@ class TouchControls {
 
   capture(x, y) {
     if (Math.hypot(x - this.gearX, y - this.gearY) < this.gearR * 1.6) return { ctrl: 'none', mask: GEAR };
+    if (Math.hypot(x - this.ffX, y - this.ffY) < this.ffR * 1.6) return { ctrl: 'none', mask: FF };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
     if (this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
@@ -119,16 +128,19 @@ class TouchControls {
       const p = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
       if (p && p.mask === GEAR && e.type === 'pointerup' && this.onSettings) this.onSettings();
+      if (p && p.mask === FF && e.type === 'pointerup') { this.ffOn = !this.ffOn; this.applySpeed(); this.draw(); }
     }
     let m = 0;
     for (const p of this.pointers.values()) m |= p.mask;
     if (m !== this.mask) {
       if (this.haptics && (m & ~this.mask) && navigator.vibrate) navigator.vibrate(8);
       this.mask = m;
-      this.onMask(m & ~GEAR);
+      this.onMask(m & ~UI_BITS);
       this.draw();
     }
   }
+
+  applySpeed() { if (this.onSpeed) this.onSpeed(this.ffOn ? this.ffSpeed : 1); }
 
   release() {
     this.pointers.clear();
@@ -190,6 +202,22 @@ class TouchControls {
     g.beginPath(); g.arc(this.gearX, this.gearY, rOut * 0.95, 0, Math.PI * 2); g.fill();
     g.fillStyle = this.col(m & GEAR ? lit : base, 1);
     g.beginPath(); g.arc(this.gearX, this.gearY, this.gearR * 0.3, 0, Math.PI * 2); g.fill();
+
+    // fast-forward toggle
+    const ffLit = this.ffOn || (m & FF);
+    g.fillStyle = this.col(ffLit ? lit : base, 1);
+    g.beginPath(); g.arc(this.ffX, this.ffY, this.ffR, 0, Math.PI * 2); g.fill();
+    g.fillStyle = ffLit ? this.col([255, 255, 255], 1) : this.col(edge, 0.95);
+    const fs = this.ffR * 0.42;
+    for (let i = 0; i < 2; i++) {
+      const ox = this.ffX - fs * 0.9 + i * fs * 0.95;
+      g.beginPath(); g.moveTo(ox, this.ffY - fs); g.lineTo(ox + fs, this.ffY); g.lineTo(ox, this.ffY + fs); g.closePath(); g.fill();
+    }
+    if (this.ffOn) {
+      g.fillStyle = this.col(lit, 1);
+      g.font = `bold ${Math.round(this.ffR * 0.7)}px system-ui, sans-serif`;
+      g.fillText(`${this.ffSpeed}x`, this.ffX, this.ffY + this.ffR * 1.55);
+    }
 
     this.pill(this.selectRect, 'SELECT', m & PAD.SELECT, base, lit, edge);
     this.pill(this.startRect, 'START', m & PAD.START, base, lit, edge);

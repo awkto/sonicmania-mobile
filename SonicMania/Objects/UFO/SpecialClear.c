@@ -9,6 +9,13 @@
 
 ObjectSpecialClear *SpecialClear;
 
+// sonicmania-mobile: any face button / start skips results waits and tallies
+static bool32 sm_scSkipTally = false;
+static bool32 SM_SC_SkipPressed(void)
+{
+    return ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyStart.press;
+}
+
 void SpecialClear_Update(void) {}
 
 void SpecialClear_LateUpdate(void)
@@ -510,6 +517,11 @@ void SpecialClear_State_ScoreShownDelay(void)
 {
     RSDK_THIS(SpecialClear);
 
+    if (SM_SC_SkipPressed() && self->timer < 119) {
+        self->timer  = 119;
+        sm_scSkipTally = true;
+    }
+
     if (++self->timer == 120) {
         self->timer = 0;
         self->state = SpecialClear_State_TallyScore;
@@ -540,7 +552,8 @@ void SpecialClear_State_TallyScore(void)
         SpecialClear_GiveScoreBonus(100);
     }
 
-    if (ControllerInfo->keyA.press || ControllerInfo->keyStart.press) {
+    if (sm_scSkipTally || SM_SC_SkipPressed()) {
+        sm_scSkipTally = false;
         SpecialClear_GiveScoreBonus(self->machBonus + self->ringBonus + self->perfectBonus);
         self->ringBonus    = 0;
         self->perfectBonus = 0;
@@ -566,6 +579,13 @@ void SpecialClear_State_TallyScore(void)
 void SpecialClear_State_ShowTotalScore_Continues(void)
 {
     RSDK_THIS(SpecialClear);
+
+    if (SM_SC_SkipPressed()) {
+        if (self->timer < 119)
+            self->timer = 119;
+        else if (self->timer > 120 && self->timer < 359)
+            self->timer = 359;
+    }
 
     if (++self->timer == 120) {
         RSDK.PlaySfx(SpecialClear->sfxContinue, false, 0xFF);
@@ -608,6 +628,9 @@ void SpecialClear_State_ShowTotalScore_Continues(void)
 void SpecialClear_State_ShowTotalScore_NoContinues(void)
 {
     RSDK_THIS(SpecialClear);
+
+    if (SM_SC_SkipPressed() && self->timer < 119)
+        self->timer = 119;
 
     if (++self->timer == 120) {
         self->timer           = 0;

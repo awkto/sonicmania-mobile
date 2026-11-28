@@ -36,4 +36,6 @@ public final class Prefs {
     public static boolean portrait(Context c) { return get(c).getBoolean("portrait", true); }
     public static boolean haptics(Context c) { return get(c).getBoolean("haptics", true); }
     public static int overlayOpacity(Context c) { return get(c).getInt("overlayOpacity", 45); }
+    public static int ffSpeed(Context c) { return get(c).getInt("ffSpeed", 3); }
+    public static boolean fullscreen(Context c) { return get(c).getBoolean("fullscreen", true); }
 }

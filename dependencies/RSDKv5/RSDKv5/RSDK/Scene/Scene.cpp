@@ -2,6 +2,10 @@
 
 using namespace RSDK;
 
+#ifdef __EMSCRIPTEN__
+void WebMap_SetLayerName(int32 layer, const char *name);
+#endif
+
 #if RETRO_REV0U
 #include "Legacy/SceneLegacy.cpp"
 #endif
@@ -373,6 +377,9 @@ void RSDK::LoadSceneAssets()
 
             ReadString(&info, textBuffer);
             GEN_HASH_MD5_BUFFER(textBuffer, layer->name);
+#ifdef __EMSCRIPTEN__
+            WebMap_SetLayerName((int32)(layer - tileLayers), textBuffer);
+#endif
 
             layer->type         = ReadInt8(&info);
             layer->drawGroup[0] = ReadInt8(&info);
@@ -2084,3 +2091,7 @@ void RSDK::DrawLayerBasic(TileLayer *layer)
         }
     }
 }
+
+#ifdef __EMSCRIPTEN__
+#include "../Web/MapViewer.cpp"
+#endif

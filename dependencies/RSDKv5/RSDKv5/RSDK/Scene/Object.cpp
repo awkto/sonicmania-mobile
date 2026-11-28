@@ -2,6 +2,10 @@
 
 using namespace RSDK;
 
+#ifdef __EMSCRIPTEN__
+void WebMap_SetClassName(int32 classID, const char *name);
+#endif
+
 #if RETRO_REV0U
 #include "Legacy/ObjectLegacy.cpp"
 #endif
@@ -71,6 +75,9 @@ void RSDK::RegisterObject(Object **staticVars, const char *name, uint32 entityCl
 
         ObjectClass *classInfo = &objectClassList[objectClassCount];
         GEN_HASH_MD5(name, classInfo->hash);
+#ifdef __EMSCRIPTEN__
+        WebMap_SetClassName(objectClassCount, name);
+#endif
         classInfo->staticVars      = staticVars;
         classInfo->entityClassSize = entityClassSize;
         classInfo->staticClassSize = staticClassSize;
