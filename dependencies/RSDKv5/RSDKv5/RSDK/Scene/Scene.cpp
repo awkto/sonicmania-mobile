@@ -38,6 +38,8 @@ void RSDK::SM_SetZoom(int32 lines)
     if (lines > SCREEN_YMAX) lines = SCREEN_YMAX;
     smZoomPending = lines;
 }
+int32 RSDK::smDeskZoom = 0;
+int32 RSDK::smDeskWide = 1;
 int32 RSDK::smLooseCamera = 0; // read by the game camera through GetVideoSetting(0x5C01)
 void RSDK::SM_SetLooseCamera(int32 on) { smLooseCamera = on ? 1 : 0; }
 static volatile int32 smAspectPending = 0; // new screen width at 240 lines (aspect change)

@@ -365,6 +365,14 @@ void RSDK::LoadSettingsINI()
         if (videoSettings.pixHeight > SCREEN_YMAX)
             videoSettings.pixHeight = SCREEN_YMAX;
 
+#if SM_DESKTOP
+        smDeskZoom = iniparser_getint(ini, "Video:zoom", 0);
+        if (smDeskZoom < 0 || smDeskZoom > 2)
+            smDeskZoom = 0;
+        smDeskWide = iniparser_getboolean(ini, "Video:wide", true);
+        SM_SetLooseCamera(iniparser_getboolean(ini, "Video:looseCamera", false));
+#endif
+
         videoSettings.windowWidth   = iniparser_getint(ini, "Video:winWidth", DEFAULT_PIXWIDTH);
         videoSettings.windowHeight  = iniparser_getint(ini, "Video:winHeight", SCREEN_YSIZE);
         videoSettings.fsWidth       = iniparser_getint(ini, "Video:fsWidth", 0);
@@ -663,8 +671,14 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
         WriteText(file, "tripleBuffering=%s\n", (videoSettings.tripleBuffered ? "y" : "n"));
         if (ini) {
             if (strcmp(iniparser_getstring(ini, "Video:pixWidth", ";unknown;"), ";unknown;") == 0)
-                WriteText(file, "pixWidth=%d\n", videoSettings.pixWidth);
+                WriteText(file, "pixWidth=%d\n", DEFAULT_PIXWIDTH); // sonicmania-mobile: pixWidth follows the live zoom on SDL2
         }
+#if SM_DESKTOP
+        WriteText(file, "; Hotkeys: Z = zoom (0-2), W = 16:9 / 4:3, L = loose camera, Tab or F held = fast-forward\n");
+        WriteText(file, "zoom=%d\n", smDeskZoom);
+        WriteText(file, "wide=%s\n", smDeskWide ? "y" : "n");
+        WriteText(file, "looseCamera=%s\n", smLooseCamera ? "y" : "n");
+#endif
         WriteText(file, "winWidth=%d\n", videoSettings.windowWidth);
         WriteText(file, "winHeight=%d\n", videoSettings.windowHeight);
         if (videoSettings.fsWidth > 0)

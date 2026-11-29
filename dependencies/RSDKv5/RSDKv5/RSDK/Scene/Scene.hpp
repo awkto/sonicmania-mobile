@@ -181,6 +181,15 @@ void SM_PollZoom();
 void SM_SetAspect(int32 baseW);
 void SM_SetLooseCamera(int32 on);
 extern int32 smLooseCamera;
+// sonicmania-mobile: desktop (Windows/Linux) hotkeys, same as the web build: Z zoom, W aspect, L loose camera,
+// Tab/F held = fast-forward. Saved in Settings.ini [Video] zoom / wide / looseCamera.
+#if !defined(__EMSCRIPTEN__) && (RETRO_PLATFORM == RETRO_WIN || RETRO_PLATFORM == RETRO_LINUX)
+#define SM_DESKTOP (1)
+#else
+#define SM_DESKTOP (0)
+#endif
+extern int32 smDeskZoom; // 0..2
+extern int32 smDeskWide; // 1 = 16:9, 0 = 4:3
 inline void LoadScene()
 {
     if ((sceneInfo.state & ENGINESTATE_STEPOVER) == ENGINESTATE_STEPOVER)

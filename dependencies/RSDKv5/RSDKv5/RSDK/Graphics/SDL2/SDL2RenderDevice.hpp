@@ -50,7 +50,7 @@ public:
         return true;
     };
 
-    static inline void SetWindowTitle() { SDL_SetWindowTitle(window, gameVerInfo.gameTitle); };
+    static void SetWindowTitle(); // sonicmania-mobile: desktop builds add the view settings
 
     static SDL_Window *window;
     static SDL_Renderer *renderer;

@@ -18,6 +18,42 @@ uint8 RenderDevice::lastTextureFormat = -1;
 
 #define NORMALIZE(val, minVal, maxVal) ((float)(val) - (float)(minVal)) / ((float)(maxVal) - (float)(minVal))
 
+#if SM_DESKTOP
+// sonicmania-mobile: desktop hotkeys (see Scene.hpp). The window title shows the current view settings.
+static void SM_DeskTitle()
+{
+    char title[0x100];
+    sprintf_s(title, sizeof(title), "%s  |  zoom %d  |  %s%s  |  Z zoom, W aspect, L camera, Tab fast-forward", gameVerInfo.gameTitle,
+              smDeskZoom, smDeskWide ? "16:9" : "4:3", smLooseCamera ? "  |  loose camera" : "");
+    SDL_SetWindowTitle(RenderDevice::window, title);
+}
+static void SM_DeskApply(bool32 resizeWindow)
+{
+    static const int32 steps[3] = { 240, 288, 352 };
+    int32 baseW                 = smDeskWide ? DEFAULT_PIXWIDTH : 320;
+    SM_SetAspect(baseW);
+    SM_SetZoom(steps[smDeskZoom]);
+    if (resizeWindow && videoSettings.windowed) {
+        int32 w = 0, h = 0;
+        SDL_GetWindowSize(RenderDevice::window, &w, &h);
+        w = baseW * h / SCREEN_YSIZE;
+        SDL_SetWindowSize(RenderDevice::window, w, h);
+        videoSettings.windowWidth  = w;
+        videoSettings.windowHeight = h;
+    }
+    SM_DeskTitle();
+}
+#endif
+
+void RenderDevice::SetWindowTitle()
+{
+#if SM_DESKTOP
+    SM_DeskTitle();
+#else
+    SDL_SetWindowTitle(window, gameVerInfo.gameTitle);
+#endif
+}
+
 bool RenderDevice::Init()
 {
     const char *gameTitle = gameVerInfo.gameTitle;
@@ -77,6 +113,9 @@ bool RenderDevice::Init()
         return false;
 
     InitInputDevices();
+#if SM_DESKTOP
+    SM_DeskApply(false);
+#endif
     return true;
 }
 
@@ -819,6 +858,39 @@ void RenderDevice::ProcessEvent(SDL_Event event)
 #if !RETRO_REV02
             ++RSDK::SKU::buttonDownCount;
 #endif
+#if SM_DESKTOP
+            if (!(event.key.keysym.mod & (KMOD_CTRL | KMOD_ALT))) {
+                bool32 handled = true;
+                switch (event.key.keysym.scancode) {
+                    default: handled = false; break;
+                    case SDL_SCANCODE_TAB:
+                    case SDL_SCANCODE_F: engine.gameSpeed = engine.fastForwardSpeed; break;
+                    case SDL_SCANCODE_Z:
+                        if (!event.key.repeat) {
+                            smDeskZoom = (smDeskZoom + 1) % 3;
+                            SM_DeskApply(false);
+                            SaveSettingsINI(true);
+                        }
+                        break;
+                    case SDL_SCANCODE_W:
+                        if (!event.key.repeat) {
+                            smDeskWide ^= 1;
+                            SM_DeskApply(true);
+                            SaveSettingsINI(true);
+                        }
+                        break;
+                    case SDL_SCANCODE_L:
+                        if (!event.key.repeat) {
+                            SM_SetLooseCamera(!smLooseCamera);
+                            SM_DeskTitle();
+                            SaveSettingsINI(true);
+                        }
+                        break;
+                }
+                if (handled)
+                    break; // hotkeys don't reach the game
+            }
+#endif
             switch (event.key.keysym.scancode) {
                 case SDL_SCANCODE_RETURN:
                     if (event.key.keysym.mod & KMOD_LALT) {
@@ -1031,6 +1103,10 @@ void RenderDevice::ProcessEvent(SDL_Event event)
                     break;
 #endif
                 case SDL_SCANCODE_BACKSPACE: engine.gameSpeed = 1; break;
+#if SM_DESKTOP
+                case SDL_SCANCODE_TAB:
+                case SDL_SCANCODE_F: engine.gameSpeed = 1; break;
+#endif
             }
             break;
 

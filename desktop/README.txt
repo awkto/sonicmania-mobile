@@ -11,6 +11,12 @@ Plus content (Encore Mode, Mighty & Ray) is off by default. If you own Sonic Man
 open Settings.ini and set plusContent=y. This needs Data.rsdk from v1.06 or later.
 
 Keyboard: arrow keys move, A / S / D = jump, Enter = start.
+Extras (same as the web version; the window title shows the current settings):
+  Z          zoom out (3 levels, applies in levels straight away)
+  W          switch the screen between 16:9 and 4:3
+  L          loose camera (the view follows Sonic less tightly up and down)
+  Tab or F   hold to fast-forward
+  Alt+Enter  fullscreen
 Game controllers work too. Keys, window size and fullscreen are in Settings.ini
 (the game adds every option to it the first time you change a setting in-game).
 

@@ -75,7 +75,7 @@ cmake --build build      # build/dependencies/RSDKv5/RSDKv5U
 
 On Windows, install `sdl2 libogg libtheora` with vcpkg and add `-DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake`
 (see the `windows` job in `.github/workflows/release.yml` for a fully static build).
-Put `Data.rsdk` next to the program. Plus content is the `plusContent` switch in `Settings.ini`;
+Put `Data.rsdk` next to the program. Desktop builds have the web version's hotkeys (`Z` zoom, `W` 16:9 / 4:3, `L` loose camera, `Tab`/`F` held = fast-forward), saved in `Settings.ini`; the level map and recorder are web-only for now. Plus content is the `plusContent` switch in `Settings.ini`;
 builds made with `-DRETRO_DISABLE_PLUS=ON` (as the releases are) default it to off.
 
 ### Releases
