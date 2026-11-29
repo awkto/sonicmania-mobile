@@ -14,8 +14,8 @@ android {
         applicationId "dev.awkto.sonicmania"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 600
-        versionName "0.6.0"
+        versionCode 601
+        versionName "0.6.1"
         if(project.hasProperty("RETRO_DISABLE_PLUS"))
             autobuildFlag = true
         if(project.hasProperty("RETRO_REVISION"))
