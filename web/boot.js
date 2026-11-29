@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // sonicmania-mobile web loader.
 // - The game data (Data.rsdk: picked by the player, or downloaded once from DATA_URL) is kept
-//   in this browser's IndexedDB (IDBFS mounted at /game) together with saves and Settings.ini.
+//   in this browser's IndexedDB in 32 MB pieces (database "mania-data"): Chrome refuses single
+//   IndexedDB values over ~127 MB, and Data.rsdk is ~200 MB. Saves and Settings.ini live in IDBFS
+//   (mounted at /game), which skips Data.rsdk.
 //   A newer file on the server (different size) is fetched again automatically.
 // - Screen ratio 4:3 (engine 320x240) or 16:9 (424x240), chosen in settings.
 // - Touch devices: portrait = game on top + touch panel below; landscape = controls overlaid.
@@ -159,6 +161,71 @@ function writeSettings() {
 }
 
 // ---- game data --------------------------------------------------------------------------------
+// Data.rsdk is stored in pieces in its own database, never through IDBFS (see the top of this file)
+const DATA_CHUNK = 32 << 20;
+function dataDb() {
+  return new Promise((resolve, reject) => {
+    const q = indexedDB.open('mania-data', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('chunks');
+    q.onsuccess = () => resolve(q.result);
+    q.onerror = () => reject(q.error);
+  });
+}
+async function saveDataChunks(buf) {
+  const db = await dataDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('chunks', 'readwrite'), st = tx.objectStore('chunks');
+      st.clear();
+      const n = Math.ceil(buf.length / DATA_CHUNK);
+      for (let i = 0; i < n; i++) st.put(buf.slice(i * DATA_CHUNK, (i + 1) * DATA_CHUNK), i);
+      st.put({ size: buf.length, n }, 'meta'); // written last: a half-written set has no meta
+      tx.oncomplete = resolve;
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error('could not store the game data'));
+    });
+  } finally { db.close(); }
+}
+async function loadDataChunks() {
+  const db = await dataDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('chunks', 'readonly'), st = tx.objectStore('chunks');
+      const mq = st.get('meta');
+      mq.onsuccess = () => {
+        const meta = mq.result;
+        if (!meta) return resolve(null);
+        const out = new Uint8Array(meta.size);
+        let left = meta.n;
+        for (let i = 0; i < meta.n; i++) {
+          const r = st.get(i);
+          r.onsuccess = () => {
+            if (!r.result) return resolve(null);
+            out.set(r.result, i * DATA_CHUNK);
+            if (--left === 0) resolve(out);
+          };
+        }
+      };
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+async function clearDataChunks() {
+  const db = await dataDb();
+  try {
+    await new Promise((resolve) => { const tx = db.transaction('chunks', 'readwrite'); tx.objectStore('chunks').clear(); tx.oncomplete = tx.onerror = resolve; });
+  } finally { db.close(); }
+}
+// keep Data.rsdk out of IDBFS syncs (an old copy stored there by an earlier version is moved over, then dropped)
+function idbfsSkipData() {
+  const I = Module.IDBFS;
+  if (!I || I.smSkipData) return;
+  const orig = I.getLocalSet;
+  I.getLocalSet = (mount, cb) => orig(mount, (err, set) => {
+    if (set && set.entries) for (const k of Object.keys(set.entries)) if (/\/Data\.rsdk$/.test(k)) delete set.entries[k];
+    cb(err, set);
+  });
+  I.smSkipData = true;
+}
 function storeData(buf) {
   const FS = Module.FS;
   try { FS.unlink('/game/Data.rsdk'); } catch {}
@@ -199,9 +266,9 @@ async function download(expected) {
   }
   if (got !== total) throw new Error(`game data download incomplete (${MB(got)} of ${MB(total)} MB)`);
   if (String.fromCharCode(...buf.subarray(0, 6)) !== 'RSDKv5') throw new Error('downloaded file is not a Data.rsdk');
-  storeData(buf);
   status('Saving to browser storage (one time)…');
-  await syncfs(false);
+  await saveDataChunks(buf);
+  storeData(buf);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   show('progress', false);
 }
@@ -245,9 +312,20 @@ async function init() {
   await fsReady;
   const FS = Module.FS;
   FS.mkdir('/game');
+  idbfsSkipData();
   FS.mount(Module.IDBFS, {}, '/game');
   status('Opening local storage…');
   try { await syncfs(true); } catch (e) { console.warn('populate', e); }
+  try {
+    if (fileSize('/game/Data.rsdk') > 0) { // stored whole by an earlier version: move it to the piece store
+      await saveDataChunks(FS.readFile('/game/Data.rsdk'));
+      await persist(); // drops the old whole-file copy from IDBFS
+    } else {
+      status('Loading game data from browser storage…');
+      const buf = await loadDataChunks();
+      if (buf) storeData(buf);
+    }
+  } catch (e) { console.warn('game data store', e); }
   await ensureData(false);
 }
 
@@ -259,9 +337,10 @@ $('file').addEventListener('change', async (e) => {
     status(`Reading ${file.name} (${MB(file.size)} MB)…`);
     const head = new Uint8Array(await file.slice(0, 6).arrayBuffer());
     if (String.fromCharCode(...head) !== 'RSDKv5') throw new Error('That is not an RSDKv5 Data.rsdk file.');
-    storeData(new Uint8Array(await file.arrayBuffer()));
+    const buf = new Uint8Array(await file.arrayBuffer());
     status('Saving to browser storage (one time)…');
-    await syncfs(false);
+    await saveDataChunks(buf);
+    storeData(buf);
     if (started) { location.href = location.pathname; return; } // engine has the old file open
     ready();
   } catch (err) {
@@ -400,7 +479,7 @@ $('set-redownload').addEventListener('click', async () => {
   if (!DATA_URL) { $('file').click(); return; }
   if (started) { // engine has the file open: drop it and fetch again on the next load
     try { Module.FS.unlink('/game/Data.rsdk'); } catch {}
-    await persist();
+    await clearDataChunks().catch(() => {});
     location.href = location.pathname;
     return;
   }
