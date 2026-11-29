@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // sonicmania-mobile web loader.
-// - The game data (data/Data.rsdk, served by this site) is downloaded once and kept
+// - The game data (Data.rsdk: picked by the player, or downloaded once from DATA_URL) is kept
 //   in this browser's IndexedDB (IDBFS mounted at /game) together with saves and Settings.ini.
 //   A newer file on the server (different size) is fetched again automatically.
 // - Screen ratio 4:3 (engine 320x240) or 16:9 (424x240), chosen in settings.

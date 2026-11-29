@@ -17,8 +17,9 @@ sed -i "s/__BUILD__/${BUILD}/g" dist-web/map.html dist-web/map.js
 cp controls/layout.json dist-web/layout.json
 cp web/object-groups.json dist-web/
 sed -i "s/__BUILD__/${BUILD}/g" dist-web/index.html dist-web/boot.js
-# game data location: our own hosts serve it at data/Data.rsdk; DATA_URL='' (GitHub Pages) = player picks their own file
-DATA_URL=${DATA_URL-data/Data.rsdk}
+# game data: DATA_URL = where the page downloads Data.rsdk from (a copy you are allowed to share);
+# empty (the default) = each player picks their own file
+DATA_URL=${DATA_URL-}
 sed -i "s|__DATA_URL__|${DATA_URL}|g" dist-web/boot.js
 # /mobile/ = same page, touch layout; assets resolve from the site root
 mkdir -p dist-web/mobile

@@ -264,3 +264,4 @@ dependencies/RSDKv5/android/build/
 !dependencies/RSDKv5/
 build-web/
 dist-web/
+tools/deploy.env
