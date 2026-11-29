@@ -98,6 +98,13 @@ EMSCRIPTEN_KEEPALIVE int32 web_map_available()
 // change the level zoom (lines shown) right away, no restart
 EMSCRIPTEN_KEEPALIVE void web_set_zoom(int32 lines) { SM_SetZoom(lines); }
 
+// switch 4:3 / 16:9 right away: baseW = screen width at 240 lines, window = new canvas size
+EMSCRIPTEN_KEEPALIVE void web_set_aspect(int32 baseW, int32 winW, int32 winH)
+{
+    SM_SetAspect(baseW);
+    SDL_SetWindowSize(RenderDevice::window, winW, winH);
+}
+
 // silence music/sfx in the viewer
 EMSCRIPTEN_KEEPALIVE void web_map_mute()
 {

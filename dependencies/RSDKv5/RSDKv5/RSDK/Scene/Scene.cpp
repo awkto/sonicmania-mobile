@@ -38,8 +38,20 @@ void RSDK::SM_SetZoom(int32 lines)
     if (lines > SCREEN_YMAX) lines = SCREEN_YMAX;
     smZoomPending = lines;
 }
+static volatile int32 smAspectPending = 0; // new screen width at 240 lines (aspect change)
+void RSDK::SM_SetAspect(int32 baseW) { smAspectPending = (baseW + 3) & ~3; }
 void RSDK::SM_PollZoom()
 {
+    int32 baseW = smAspectPending;
+    if (baseW) {
+        smAspectPending = 0;
+        if (!smBaseW)
+            SM_ApplySceneZoom(); // capture the start-up size first
+        if (baseW != smBaseW) {
+            smBaseW = baseW;
+            SM_ApplySceneZoom();
+        }
+    }
     int32 lines = smZoomPending;
     if (!lines) return;
     smZoomPending = 0;

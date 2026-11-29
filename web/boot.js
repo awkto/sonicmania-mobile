@@ -17,15 +17,16 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return
 const isTouch = window.SM_MOBILE === true;
 // default portrait; never follows device rotation (choose in settings)
 const layoutMode = params.get('layout') || store.get('layout', 'portrait');
-const ratio = params.get('ratio') || store.get('ratio', '43');
+let ratio = params.get('ratio') || store.get('ratio', '43');
 let zoom = Number(params.get('zoom') || store.get('zoom', '0'));
-const wide = ratio === '169';
+let wide = ratio === '169';
 const portrait = isTouch && layoutMode === 'portrait';
 
 document.body.classList.toggle('desktop', !isTouch);
 document.body.classList.toggle('landscape', isTouch && !portrait);
 document.documentElement.style.setProperty('--ar', wide ? '16 / 9' : '4 / 3');
-$('ver').textContent = `build ${BUILD} · ${isTouch ? layoutMode : 'desktop'} · ${wide ? '16:9' : '4:3'} · zoom ${zoom}`;
+const updVer = () => { $('ver').textContent = `build ${BUILD} · ${isTouch ? layoutMode : 'desktop'} · ${wide ? '16:9' : '4:3'} · zoom ${zoom}`; };
+updVer();
 
 const status = (t, ok) => { $('status').textContent = t; $('status').classList.toggle('ok', !!ok); console.log('[boot]', t); };
 const show = (id, on) => { $(id).hidden = !on; };
@@ -44,11 +45,25 @@ if (isTouch) {
   addEventListener('blur', () => controls && controls.release());
   document.addEventListener('visibilitychange', () => { if (document.hidden && controls) controls.release(); });
 } else {
-  // desktop: hold F to fast-forward (F is not bound by the default keyboard map)
+  // desktop hotkeys, caught before the game sees them:
+  //   Tab / F (hold) fast-forward · Z cycle zoom · W toggle 4:3 / 16:9
   let ff = false;
   const ffSet = (on) => { if (on !== ff) { ff = on; setSpeed(on ? Number(store.get('ffSpeed', '3')) : 1); } };
-  addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat) ffSet(true); }, true);
-  addEventListener('keyup', (e) => { if (e.code === 'KeyF') ffSet(false); }, true);
+  const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+  addEventListener('keydown', (e) => {
+    if (typing(e)) return;
+    const c = e.code;
+    if (c !== 'KeyF' && c !== 'Tab' && c !== 'KeyZ' && c !== 'KeyW') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (c === 'KeyF' || c === 'Tab') ffSet(true);
+    else if (!e.repeat && c === 'KeyZ') setZoom((zoom + 1) % 3);
+    else if (!e.repeat && c === 'KeyW') setRatio(wide ? '43' : '169');
+  }, true);
+  addEventListener('keyup', (e) => {
+    if (e.code === 'KeyF' || e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); ffSet(false); }
+    else if (e.code === 'KeyZ' || e.code === 'KeyW') e.stopPropagation();
+  }, true);
   addEventListener('blur', () => ffSet(false));
   $('gear').addEventListener('click', () => { openSettings(); $('gear').blur(); });
 }
@@ -273,15 +288,45 @@ async function reloadWith(key, value) {
   location.href = location.pathname; // reload in the new layout (saves are synced first)
 }
 $('set-layout').addEventListener('change', (e) => reloadWith('layout', e.target.value));
-$('set-ratio').addEventListener('change', (e) => reloadWith('ratio', e.target.value));
-$('set-zoom').addEventListener('change', async (e) => {
-  // zoom changes in place: the engine picks it up on the next frame (levels only; menus stay 240)
-  zoom = Number(e.target.value);
+$('set-ratio').addEventListener('change', (e) => (isTouch ? reloadWith('ratio', e.target.value) : setRatio(e.target.value)));
+// zoom and (desktop) screen shape change in place: the engine applies them on the next frame
+async function saveView() { try { writeSettings(); await persist(); } catch {} }
+function toast(msg) {
+  let t = $('sm-toast');
+  if (!t) {
+    t = document.createElement('div'); t.id = 'sm-toast';
+    t.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:999px;'
+      + 'background:rgba(10,14,30,.82);color:#fff;font:600 13px/1.2 system-ui,sans-serif;pointer-events:none;transition:opacity .3s';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.opacity = '0'), 1200);
+}
+function setZoom(z) {
+  zoom = z;
   store.set('zoom', String(zoom));
-  $('ver').textContent = `build ${BUILD} · ${isTouch ? layoutMode : 'desktop'} · ${wide ? '16:9' : '4:3'} · zoom ${zoom}`;
-  try { writeSettings(); await persist(); } catch {}
+  $('set-zoom').value = String(zoom);
+  if (window.syncSegs) syncSegs();
+  updVer();
+  saveView();
   if (started && Module._web_set_zoom) Module._web_set_zoom([240, 288, 352][zoom] || 240);
-});
+  if (started) toast(['Zoom: default', 'Zoom 1', 'Zoom 2'][zoom]);
+}
+function setRatio(r) {
+  ratio = r; wide = r === '169';
+  store.set('ratio', r);
+  $('set-ratio').value = r;
+  if (window.syncSegs) syncSegs();
+  document.documentElement.style.setProperty('--ar', wide ? '16 / 9' : '4 / 3');
+  updVer();
+  saveView();
+  if (started && Module._web_set_aspect) {
+    const baseW = Math.round((240 * (wide ? 16 / 9 : 4 / 3)) / 4) * 4, scale = 4;
+    Module._web_set_aspect(baseW, baseW * scale, 240 * scale);
+  }
+  if (started) toast(wide ? 'Screen: 16:9' : 'Screen: 4:3');
+}
+$('set-zoom').addEventListener('change', (e) => setZoom(Number(e.target.value)));
 $('set-redownload').addEventListener('click', async () => {
   if (!DATA_URL) { $('file').click(); return; }
   if (started) { // engine has the file open: drop it and fetch again on the next load

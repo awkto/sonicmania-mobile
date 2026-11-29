@@ -178,6 +178,7 @@ void SetScene(const char *categoryName, const char *sceneName);
 void SM_ApplySceneZoom(); // sonicmania-mobile
 void SM_SetZoom(int32 lines);
 void SM_PollZoom();
+void SM_SetAspect(int32 baseW);
 inline void LoadScene()
 {
     if ((sceneInfo.state & ENGINESTATE_STEPOVER) == ENGINESTATE_STEPOVER)
