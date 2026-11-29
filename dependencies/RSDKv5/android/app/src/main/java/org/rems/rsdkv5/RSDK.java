@@ -191,6 +191,7 @@ public class RSDK extends GameActivity {
             touchControls.reloadPrefs();
         try {
             nativeSetZoom(Prefs.zoomLines(Prefs.zoom(this))); // zoom changed in settings -> apply now
+            nativeSetLooseCamera(Prefs.looseCamera(this) ? 1 : 0);
         } catch (UnsatisfiedLinkError e) {
             // engine library not loaded yet (first start); Settings.ini already has the zoom
         }
@@ -263,6 +264,7 @@ public class RSDK extends GameActivity {
     public static native void nativeSetTouchPad(int mask);
     public static native void nativeSetGameSpeed(int speed);
     public static native void nativeSetZoom(int lines);
+    public static native void nativeSetLooseCamera(int on);
     public static native boolean nativeMapPause(boolean pause);
     public static native String nativeMapInfo();
     public static native void nativeMapRender(int layer, int px, int py, int w, int h, int shift, int[] out);

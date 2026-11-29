@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sonicmania-mobile map viewer.
 // Boots the engine hidden + muted, loads a scene on request, then (with the engine paused) renders:
 //  - FG tile layers in 256px chunks, with box-filtered mip levels when zoomed out (LRU cached)

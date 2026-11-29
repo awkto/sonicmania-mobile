@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Generate EmbeddedShaders.hpp from RSDKv5/Shaders/OGL so the Android build
 works without the user installing a GLShaders mod. Re-run after editing shaders."""
 import pathlib, sys

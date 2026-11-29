@@ -1,0 +1,51 @@
+MIT License
+
+Copyright (c) 2026 awkto
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---------------------------------------------------------------------------
+Scope
+
+This MIT license covers ONLY the following files, written new for this fork
+(each also carries an "SPDX-License-Identifier: MIT" header where the file
+format allows comments):
+
+  web/                         (web front end, map viewer, live map)
+  controls/layout.json
+  tools/build-web.sh
+  tools/deploy-web.sh
+  tools/embed_shaders.py
+  tools/gen-object-groups.py
+  .github/workflows/release.yml
+  dependencies/RSDKv5/RSDKv5/RSDK/Web/MapViewer.cpp
+  dependencies/RSDKv5/RSDKv5/RSDK/Input/TouchPad/TouchPadInputDevice.cpp
+  dependencies/RSDKv5/RSDKv5/RSDK/Input/TouchPad/TouchPadInputDevice.hpp
+  dependencies/RSDKv5/platforms/Emscripten.cmake
+  dependencies/RSDKv5/android/app/src/main/java/org/rems/rsdkv5/DataImporter.java
+  dependencies/RSDKv5/android/app/src/main/java/org/rems/rsdkv5/MapOverlayView.java
+  dependencies/RSDKv5/android/app/src/main/java/org/rems/rsdkv5/Prefs.java
+  dependencies/RSDKv5/android/app/src/main/java/org/rems/rsdkv5/SettingsActivity.java
+  dependencies/RSDKv5/android/app/src/main/java/org/rems/rsdkv5/TouchControlsView.java
+
+Everything else in this repository, including all decompiled code and every
+upstream file modified here, remains under LICENSE.md (Sonic Mania
+Decompilation Source Code License) and dependencies/RSDKv5/LICENSE.md
+(RSDKv5(U) Decompilation Source Code License). Those licenses also govern
+any binaries built from this repository.

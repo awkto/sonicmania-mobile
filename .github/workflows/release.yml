@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Build and ship on a version tag (v1.2.3):
 #  - web build -> GitHub Pages (players pick their own Data.rsdk; no game data is published)
 #  - Android APK -> attached to a GitHub Release

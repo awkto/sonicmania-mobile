@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sonicmania-mobile: on-screen touch controls as a virtual gamepad (Android + web).
 // The UI layer (Java TouchControlsView / web controls.js) writes a TouchPadButtons bitmask
 // into touchPadMask; this device turns it into normal controller input.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package org.rems.rsdkv5;
 
 import android.graphics.Color;
@@ -76,6 +77,14 @@ public class SettingsActivity extends AppCompatActivity {
             updateRestartNote();
         });
         list.addView(zoomGroup);
+
+        SwitchCompat loose = new SwitchCompat(this);
+        loose.setText("Loose camera (screen moves less up and down, more when zoomed out)");
+        loose.setTextColor(Color.WHITE);
+        loose.setChecked(Prefs.looseCamera(this));
+        loose.setPadding(0, dp(10), 0, dp(10));
+        loose.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("looseCamera", on).apply());
+        list.addView(loose);
 
         restartNote = note("");
         Button restart = button("Restart now", v -> {

@@ -1,3 +1,101 @@
+# Mania Mobile
+
+An unofficial fork of the [Sonic Mania decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) and the [RSDKv5 engine decompilation](https://github.com/RSDKModding/RSDKv5-Decompilation) that adds:
+
+- **an Android app** with on-screen touch controls, made for portrait phones (game on top, controls below);
+- **a WebAssembly build** that runs in the browser, on desktop (keyboard or gamepad) and on phones (touch);
+- **a level map**: a full-act map with the player's live position, plus a standalone map viewer for every act.
+
+It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the RSDKModding team.
+
+> **You need your own copy of Sonic Mania.** This repository contains no game assets. Both the app and
+> the web build ask for the `Data.rsdk` file from a copy of the game you own (the Steam version's
+> `Data.rsdk`, for example). See [Support the official release](#support-the-official-release-of-sonic-mania-plus) below.
+
+## What it adds
+
+### Android app
+
+- Touch controls laid out below a 4:3 game view in portrait, or over the game in landscape. They are configurable: layout, button size, opacity and vibration.
+- Fast-forward while a button is held, at a speed you choose.
+- **Zoom**: Default, Zoom 1 or Zoom 2 shows more of each level. It changes straight away; menus and special stages stay at the original size.
+- **Loose camera** (optional): the screen moves less up and down, and more so the further you zoom out.
+- **In-game map**: the whole act with the player's position. Pan, zoom, then close it to carry on playing.
+- **Faster start**: no boot logos, the title skips to the menu with one press, and menu transitions run faster after you press a button.
+- **Save resume**: a save made in Act 2 or Act 3 starts you in that act rather than Act 1. It works in Mania Mode and Encore Mode, and is stored in the game's own save file.
+- Import `Data.rsdk` from the device's storage on first launch.
+
+### Web build
+
+- Plays in the browser. Game data and saves are kept in the browser's own storage (IndexedDB) once you have picked your `Data.rsdk`.
+- 4:3 or 16:9, plus the same three zoom levels.
+- Desktop keys: arrows to move, `A` `S` `Q` for the game buttons, `Enter` for start, and these extras:
+  - `Tab` or `F` (hold): fast-forward
+  - `Z`: cycle zoom
+  - `W`: switch 4:3 / 16:9
+  - `M`: level map
+- Touch layout at `/mobile/` (phones are sent there automatically).
+- A **map viewer** (`map.html`) for every act: tile layers, objects drawn by the game's own code, object filters and search.
+- A GitHub Pages build of this repo, where you pick your own `Data.rsdk`: <https://awkto.github.io/sonicmania-mobile/>.
+
+## Building
+
+### Web (Emscripten)
+
+Requires [emsdk](https://emscripten.org/docs/getting_started/downloads.html) 3.1.74, CMake and Ninja.
+
+```sh
+source /path/to/emsdk/emsdk_env.sh
+DATA_URL='' ./tools/build-web.sh     # output in dist-web/; serve it over HTTP(S)
+```
+
+`DATA_URL` is the address the page downloads `Data.rsdk` from. Leave it empty and players pick their own file.
+Only point it at a copy you are allowed to share.
+
+### Android
+
+Requires JDK 17, Android SDK 34 and NDK 26.3.11579264.
+
+```sh
+cd dependencies/RSDKv5/android
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew assembleRelease
+```
+
+### Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which:
+- builds the web version and deploys it to GitHub Pages;
+- builds the APK and attaches it to a GitHub release.
+
+The desktop builds and other platforms from upstream still build as described in the [upstream README](#upstream-readme) below.
+
+## Licensing
+
+This is a fork, so two sets of terms apply:
+
+- **The decompiled game and engine code, and everything modified from it, stay under the upstream licenses.** These are the
+  [Sonic Mania Decompilation Source Code License](LICENSE.md) and the
+  [RSDKv5(U) Decompilation Source Code License](dependencies/RSDKv5/LICENSE.md). Under their terms:
+  - no commercial use;
+  - the original authors must be credited;
+  - no game assets may be distributed;
+  - every fork keeps those licenses;
+  - pre-built binaries must ship with DLC (Plus content) **off by default**.
+
+  Built APKs and web builds are covered by those terms too.
+- **New files written for this fork** are under the [MIT License](LICENSE-MIT) and carry an `SPDX-License-Identifier: MIT` header. These are the web front end, the touch layout, the build scripts, the release workflow, the map viewer and the Android settings, touch and map code (see `LICENSE-MIT` for the list). MIT applies only to that text; those files are only useful together with the upstream-licensed engine and game code.
+
+### Credits
+
+- **Sonic Mania**: SEGA, Headcannon, PagodaWest Games, Hyperkinetic Studios and Christian "Taxman" Whitehead.
+- **RSDK (Retro Engine)**: Evening Star.
+- **Decompilations**: Rubberduckycooly, chuliRMG and the [RSDKModding](https://github.com/RSDKModding) contributors.
+
+---
+
+# Upstream README
+
 # **SUPPORT THE OFFICIAL RELEASE OF SONIC MANIA (PLUS)**
 + Without assets from the official releases, this decompilation will not run.
 

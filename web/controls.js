@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sonicmania-mobile: on-screen gamepad for the web build.
 // Same layout file and hit-testing rules as the Android TouchControlsView (controls/layout.json).
 // Writes a button bitmask into the engine via Module._web_set_touchpad (TouchPadInputDevice).

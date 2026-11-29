@@ -167,6 +167,7 @@
         <li><kbd>Enter</kbd> start · skip</li>
         <li><kbd>Tab</kbd> hold to fast-forward</li>
         <li><kbd>Z</kbd> zoom · <kbd>W</kbd> 4:3 / 16:9</li>
+        <li><kbd>M</kbd> level map</li>
         <li>Gamepads work too</li>
       </ul>
     </div>
@@ -191,6 +192,7 @@
     <div class="group"><h2>Play</h2>
       <div class="opt"><div class="label">Fast-forward speed <span class="hint">while held</span></div>
         <select class="src" id="set-ff"><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option></select></div>
+      <label class="opt switch">Loose camera <span class="hint">screen moves less up and down</span><input type="checkbox" id="set-loose"></label>
       <label class="opt switch only-touch">Vibrate on press<input type="checkbox" id="set-haptics"></label>
     </div>
 
@@ -225,6 +227,7 @@
   });
 </script>
 <script src="controls.js?v=__BUILD__"></script>
+<script src="livemap.js?v=__BUILD__"></script>
 <script src="boot.js?v=__BUILD__"></script>
 </body>
 </html>

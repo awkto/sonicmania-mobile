@@ -179,6 +179,8 @@ void SM_ApplySceneZoom(); // sonicmania-mobile
 void SM_SetZoom(int32 lines);
 void SM_PollZoom();
 void SM_SetAspect(int32 baseW);
+void SM_SetLooseCamera(int32 on);
+extern int32 smLooseCamera;
 inline void LoadScene()
 {
     if ((sceneInfo.state & ENGINESTATE_STEPOVER) == ENGINESTATE_STEPOVER)

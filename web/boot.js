@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sonicmania-mobile web loader.
 // - The game data (data/Data.rsdk, served by this site) is downloaded once and kept
 //   in this browser's IndexedDB (IDBFS mounted at /game) together with saves and Settings.ini.
@@ -53,6 +54,19 @@ if (isTouch) {
   addEventListener('keydown', (e) => {
     if (typing(e)) return;
     const c = e.code;
+    if (window.LiveMap && LiveMap.open) { // map open: it gets every key, the game none
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) LiveMap.key(e);
+      return;
+    }
+    if (c === 'KeyM') {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat && started && window.LiveMap && !LiveMap.busy) {
+        ffSet(false);
+        LiveMap.show().then((ok) => { if (!ok) toast('The map is only available in levels'); });
+      }
+      return;
+    }
     if (c !== 'KeyF' && c !== 'Tab' && c !== 'KeyZ' && c !== 'KeyW') return;
     e.preventDefault();
     e.stopPropagation();
@@ -61,6 +75,7 @@ if (isTouch) {
     else if (!e.repeat && c === 'KeyW') setRatio(wide ? '43' : '169');
   }, true);
   addEventListener('keyup', (e) => {
+    if ((window.LiveMap && LiveMap.open) || e.code === 'KeyM') { e.stopPropagation(); return; }
     if (e.code === 'KeyF' || e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); ffSet(false); }
     else if (e.code === 'KeyZ' || e.code === 'KeyW') e.stopPropagation();
   }, true);
@@ -256,6 +271,7 @@ $('play').addEventListener('click', async () => {
   document.body.classList.add('playing');
   $('canvas').focus();
   Module.callMain([]);
+  if (Module._web_set_loose_camera) Module._web_set_loose_camera(store.get('loose', '0') === '1' ? 1 : 0);
 });
 
 // ---- settings panel -------------------------------------------------------------------------
@@ -265,6 +281,7 @@ function openSettings() {
   $('set-ratio').value = ratio;
   $('set-zoom').value = String(zoom);
   $('set-haptics').checked = store.get('haptics', '1') === '1';
+  $('set-loose').checked = store.get('loose', '0') === '1';
   $('set-ff').value = store.get('ffSpeed', '3');
   if (window.syncSegs) syncSegs();
   $('settings').classList.remove('hidden');
@@ -277,6 +294,10 @@ if (!DATA_URL) $('set-redownload').textContent = 'Replace Data.rsdk';
 $('set-haptics').addEventListener('change', (e) => {
   store.set('haptics', e.target.checked ? '1' : '0');
   if (controls) controls.haptics = e.target.checked;
+});
+$('set-loose').addEventListener('change', (e) => {
+  store.set('loose', e.target.checked ? '1' : '0');
+  if (started && Module._web_set_loose_camera) Module._web_set_loose_camera(e.target.checked ? 1 : 0);
 });
 $('set-ff').addEventListener('change', (e) => {
   store.set('ffSpeed', e.target.value);

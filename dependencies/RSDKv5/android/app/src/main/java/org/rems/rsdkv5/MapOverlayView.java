@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package org.rems.rsdkv5;
 
 import android.content.Context;

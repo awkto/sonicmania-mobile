@@ -414,6 +414,7 @@ void RSDK::SetScreenSize(uint8 screenID, uint16 width, uint16 height)
 int32 RSDK::GetVideoSetting(int32 id)
 {
     switch (id) {
+        case 0x5C01: return smLooseCamera; // sonicmania-mobile: loose vertical camera
         case VIDEOSETTING_WINDOWED: return videoSettings.windowed;
         case VIDEOSETTING_BORDERED: return videoSettings.bordered;
         case VIDEOSETTING_EXCLUSIVEFS: return videoSettings.exclusiveFS;

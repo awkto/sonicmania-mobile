@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Generate web/object-groups.json for the map viewer from the game source:
 enemies = objects whose code uses the badnik hit checks (minus a few gimmicks)."""
 import json, pathlib, re

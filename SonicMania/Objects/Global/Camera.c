@@ -9,6 +9,10 @@
 
 ObjectCamera *Camera;
 
+// sonicmania-mobile
+#define SM_VIDEOSETTING_LOOSECAM (0x5C01)
+static int32 smLastCenterY[4]; // screen centre the camera's centerY was set for
+
 void Camera_Update(void) {}
 
 void Camera_LateUpdate(void)
@@ -17,6 +21,20 @@ void Camera_LateUpdate(void)
 
     self->lastPos.x = self->position.x;
     self->lastPos.y = self->position.y;
+
+    // sonicmania-mobile: zoom changed mid-level -> keep the player at the same place on screen
+    if (self->screenID >= 0 && self->screenID < 4) {
+        int32 cy = ScreenInfo[self->screenID].center.y;
+        if (smLastCenterY[self->screenID] && cy != smLastCenterY[self->screenID])
+            self->centerY += cy - smLastCenterY[self->screenID];
+        smLastCenterY[self->screenID] = cy;
+    }
+    // sonicmania-mobile: loose camera = a vertical dead zone, wider the more you zoom out
+    if (!self->disableYOffset && RSDK.GetVideoSetting(SM_VIDEOSETTING_LOOSECAM)) {
+        int32 band = TO_FIXED(16 + (ScreenInfo[self->screenID].size.y - 240) / 2);
+        if (self->offset.y < band)
+            self->offset.y = band;
+    }
 
     StateMachine_Run(self->state);
 
@@ -61,6 +79,8 @@ void Camera_Create(void *data)
     int32 screen   = VOID_TO_INT(data);
     self->offset.x = TO_FIXED(8);
     self->centerY  = ScreenInfo->center.y - 16;
+    if (screen >= 0 && screen < 4)
+        smLastCenterY[screen] = ScreenInfo[screen].center.y;
     if (self->active != ACTIVE_NORMAL) {
         self->screenID = screen;
         RSDK.AddCamera(&self->center, TO_FIXED(ScreenInfo[screen].center.x), TO_FIXED(ScreenInfo[screen].center.y), false);

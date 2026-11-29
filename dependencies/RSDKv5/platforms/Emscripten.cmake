@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # sonicmania-mobile: WebAssembly build (emcmake cmake ... -DPLATFORM=Emscripten -DRETRO_SUBSYSTEM=SDL2 -DGAME_STATIC=ON)
 add_executable(RetroEngine ${RETRO_FILES})
 
@@ -25,7 +26,7 @@ target_link_options(RetroEngine PRIVATE
     -sEXIT_RUNTIME=0
     -sFORCE_FILESYSTEM=1
     -sMODULARIZE=0
-    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_web_set_touchpad,_web_set_game_speed,_web_map_ready,_web_map_mute,_web_map_scenes,_web_map_load,_web_map_status,_web_map_info,_web_map_render,_web_map_render_mip,_web_map_sprite,_web_map_backdrop,_web_map_available,_web_set_zoom,_web_set_aspect
+    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_web_set_touchpad,_web_set_game_speed,_web_map_ready,_web_map_mute,_web_map_scenes,_web_map_load,_web_map_status,_web_map_info,_web_map_render,_web_map_render_mip,_web_map_sprite,_web_map_backdrop,_web_map_available,_web_map_pause,_web_map_player,_web_set_zoom,_web_set_loose_camera,_web_set_aspect
     -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS,UTF8ToString,HEAPU8
     -lidbfs.js
     --profiling-funcs
