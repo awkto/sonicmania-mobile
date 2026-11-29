@@ -274,6 +274,9 @@ JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out)
 
 JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK) { return web_map_available() ? JNI_TRUE : JNI_FALSE; }
 
+// sonicmania-mobile: zoom changes apply right away (next engine frame)
+JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZoom(lines); }
+
 // sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }
 

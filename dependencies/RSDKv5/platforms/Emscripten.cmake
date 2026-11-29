@@ -25,7 +25,7 @@ target_link_options(RetroEngine PRIVATE
     -sEXIT_RUNTIME=0
     -sFORCE_FILESYSTEM=1
     -sMODULARIZE=0
-    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_web_set_touchpad,_web_set_game_speed,_web_map_ready,_web_map_mute,_web_map_scenes,_web_map_load,_web_map_status,_web_map_info,_web_map_render,_web_map_render_mip,_web_map_sprite,_web_map_backdrop,_web_map_available
+    -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_web_set_touchpad,_web_set_game_speed,_web_map_ready,_web_map_mute,_web_map_scenes,_web_map_load,_web_map_status,_web_map_info,_web_map_render,_web_map_render_mip,_web_map_sprite,_web_map_backdrop,_web_map_available,_web_set_zoom
     -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS,UTF8ToString,HEAPU8
     -lidbfs.js
     --profiling-funcs

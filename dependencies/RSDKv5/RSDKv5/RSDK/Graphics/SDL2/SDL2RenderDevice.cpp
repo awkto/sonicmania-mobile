@@ -517,7 +517,7 @@ bool RenderDevice::InitGraphicsAPI()
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
 #if !RETRO_USE_ORIGINAL_CODE
-    if (screenWidth <= 512 && maxPixHeight <= 256) {
+    if (false) { // sonicmania-mobile: zoom can change at runtime, keep room for 480 lines
 #else
     if (maxPixHeight <= 256) {
 #endif

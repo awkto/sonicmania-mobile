@@ -95,6 +95,9 @@ EMSCRIPTEN_KEEPALIVE int32 web_map_available()
     return objectEntityList[0].classID != 0;
 }
 
+// change the level zoom (lines shown) right away, no restart
+EMSCRIPTEN_KEEPALIVE void web_set_zoom(int32 lines) { SM_SetZoom(lines); }
+
 // silence music/sfx in the viewer
 EMSCRIPTEN_KEEPALIVE void web_map_mute()
 {

@@ -27,20 +27,42 @@ SceneInfo RSDK::sceneInfo;
 
 // sonicmania-mobile: zoom (taller screen) only in actual levels; menus, cutscenes and the
 // special/bonus stages are laid out for 240 lines and keep the original size.
+// sonicmania-mobile: zoom (lines of level shown) can change at any time; menus stay at 240.
+static int32 smZoomLines = 0;       // requested level height (0 = take it from the device init)
+static volatile int32 smZoomPending = 0; // set from the UI thread / JS, applied on the engine thread
+static int32 smBaseW = 0;           // screen width at 240 lines (keeps the aspect)
+void RSDK::SM_SetZoom(int32 lines)
+{
+    lines &= ~15;
+    if (lines < SCREEN_YSIZE) lines = SCREEN_YSIZE;
+    if (lines > SCREEN_YMAX) lines = SCREEN_YMAX;
+    smZoomPending = lines;
+}
+void RSDK::SM_PollZoom()
+{
+    int32 lines = smZoomPending;
+    if (!lines) return;
+    smZoomPending = 0;
+    if (lines != smZoomLines) {
+        smZoomLines = lines;
+        SM_ApplySceneZoom();
+    }
+}
 void RSDK::SM_ApplySceneZoom()
 {
-    static int32 zoomW = 0, zoomH = 0;
-    if (!zoomH) { // first scene: remember the configured (zoomed) size from the render device init
-        zoomW = screens[0].size.x;
-        zoomH = screens[0].size.y;
+    if (!smBaseW) { // first call: the render device sized the screen for the configured zoom
+        smBaseW = ((screens[0].size.x * SCREEN_YSIZE / screens[0].size.y) + 3) & ~3;
+        if (!smZoomLines)
+            smZoomLines = screens[0].size.y;
     }
-    if (zoomH <= SCREEN_YSIZE || sceneInfo.activeCategory >= sceneInfo.categoryCount)
+    if (sceneInfo.activeCategory >= sceneInfo.categoryCount)
         return;
 
     const char *cat = sceneInfo.listCategory[sceneInfo.activeCategory].name;
     bool32 level    = !strcmp(cat, "Mania Mode") || !strcmp(cat, "Encore Mode");
-    int32 h         = level ? zoomH : SCREEN_YSIZE;
-    int32 w         = level ? zoomW : (((zoomW * SCREEN_YSIZE / zoomH) + 3) & ~3);
+    int32 h         = level ? smZoomLines : SCREEN_YSIZE;
+    int32 w         = ((smBaseW * h / SCREEN_YSIZE) + 3) & ~3;
+    if (w > SCREEN_XMAX) w = SCREEN_XMAX;
     if (screens[0].size.y == h && screens[0].size.x == w)
         return;
 

@@ -41,6 +41,7 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint
 extern "C" JNIEXPORT jbyteArray JNICALL jnifunc(nativeLoadFile, RSDK, jstring file);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines);
 extern "C" JNIEXPORT jboolean JNICALL jnifunc(nativeMapPause, RSDK, jboolean pause);
 extern "C" JNIEXPORT jstring JNICALL jnifuncN(nativeMapInfo, RSDK);
 extern "C" JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK);

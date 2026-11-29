@@ -427,6 +427,7 @@ static void SM_ClearPresses()
 
 void RSDK::ProcessEngine()
 {
+    SM_PollZoom();
     int32 smSpeed = SM_EffectiveSpeed();
     switch (sceneInfo.state) {
         default: break;

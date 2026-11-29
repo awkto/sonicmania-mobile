@@ -18,7 +18,7 @@ const isTouch = window.SM_MOBILE === true;
 // default portrait; never follows device rotation (choose in settings)
 const layoutMode = params.get('layout') || store.get('layout', 'portrait');
 const ratio = params.get('ratio') || store.get('ratio', '43');
-const zoom = Number(params.get('zoom') || store.get('zoom', '0'));
+let zoom = Number(params.get('zoom') || store.get('zoom', '0'));
 const wide = ratio === '169';
 const portrait = isTouch && layoutMode === 'portrait';
 
@@ -274,7 +274,14 @@ async function reloadWith(key, value) {
 }
 $('set-layout').addEventListener('change', (e) => reloadWith('layout', e.target.value));
 $('set-ratio').addEventListener('change', (e) => reloadWith('ratio', e.target.value));
-$('set-zoom').addEventListener('change', (e) => reloadWith('zoom', e.target.value));
+$('set-zoom').addEventListener('change', async (e) => {
+  // zoom changes in place: the engine picks it up on the next frame (levels only; menus stay 240)
+  zoom = Number(e.target.value);
+  store.set('zoom', String(zoom));
+  $('ver').textContent = `build ${BUILD} · ${isTouch ? layoutMode : 'desktop'} · ${wide ? '16:9' : '4:3'} · zoom ${zoom}`;
+  try { writeSettings(); await persist(); } catch {}
+  if (started && Module._web_set_zoom) Module._web_set_zoom([240, 288, 352][zoom] || 240);
+});
 $('set-redownload').addEventListener('click', async () => {
   if (!DATA_URL) { $('file').click(); return; }
   if (started) { // engine has the file open: drop it and fetch again on the next load
