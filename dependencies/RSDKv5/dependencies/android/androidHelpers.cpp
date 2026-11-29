@@ -218,6 +218,7 @@ void web_map_render_mip(int32 layerID, int32 px, int32 py, int32 w, int32 h, int
 int web_map_sprite(int32 slot, uint32 *out, int32 *meta, int32 mode);
 void web_map_backdrop(int32 camX, int32 camY, int32 w, int32 h, uint32 *out);
 void web_map_player(int32 *out);
+int32 web_map_available();
 }
 
 // RGBA (little-endian 0xAABBGGRR) -> Android ARGB (0xAARRGGBB)
@@ -270,6 +271,8 @@ JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out)
     web_map_player((int32 *)buf);
     env->ReleaseIntArrayElements(out, buf, 0);
 }
+
+JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK) { return web_map_available() ? JNI_TRUE : JNI_FALSE; }
 
 // sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }

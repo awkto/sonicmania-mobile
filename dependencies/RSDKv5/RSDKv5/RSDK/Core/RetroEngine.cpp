@@ -1,5 +1,7 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+// resolves with the requestAnimationFrame timestamp (ms)
+EM_ASYNC_JS(double, sm_wait_frame, (), { return await new Promise((r) => requestAnimationFrame(r)); });
 #endif
 #include "RSDK/Core/RetroEngine.hpp"
 
@@ -119,8 +121,25 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
 
     while (RenderDevice::isRunning) {
 #ifdef __EMSCRIPTEN__
-        // sonicmania-mobile: hand control back to the browser every iteration (ASYNCIFY)
-        emscripten_sleep(0);
+        // sonicmania-mobile: wait for the browser's next display refresh (ASYNCIFY), then decide
+        // whether a 60 Hz game frame is due. Frame-locked logic + rAF pacing = smooth on 60/90/120 Hz screens.
+        bool32 smFrameDue = false;
+        {
+            static double smLast = 0.0, smAcc = 0.0;
+            double now = sm_wait_frame();
+            if (smLast > 0.0)
+                smAcc += now - smLast;
+            smLast = now;
+            const double period = 1000.0 / 60.0;
+            if (smAcc > period * 4) // tab was hidden / long hitch: don't try to catch up
+                smAcc = period;
+            if (smAcc >= period - 3.0) {
+                smFrameDue = true;
+                smAcc -= period;
+                if (smAcc < -4.0)
+                    smAcc = -4.0;
+            }
+        }
         {
             if (::webMapPaused) { // map viewer: scene loaded, stop simulating/rendering
                 ::webMapPausedAck = true;
@@ -145,7 +164,11 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
         ++::webMapFrame;
 #endif
 
+#ifdef __EMSCRIPTEN__
+        if (smFrameDue) {
+#else
         if (RenderDevice::CheckFPSCap()) {
+#endif
             RenderDevice::UpdateFPSCap();
 
             AudioDevice::FrameInit();
@@ -374,8 +397,37 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
     return 0;
 }
 
+// sonicmania-mobile: menus/title run faster (they feel sluggish on a phone), and extra
+// fast-forward sub-steps must not see the same button press again (one tap = one menu move).
+int32 smMenuSpeed = 4;
+static int32 SM_EffectiveSpeed()
+{
+    int32 speed = engine.gameSpeed;
+    if (smMenuSpeed > 1 && sceneInfo.listData && sceneInfo.activeCategory < sceneInfo.categoryCount) {
+        const char *folder = sceneInfo.listData[sceneInfo.listPos].folder;
+        if (!strcmp(folder, "Menu") || !strcmp(folder, "Title") || !strcmp(folder, "Logos"))
+            speed = speed > smMenuSpeed ? speed : smMenuSpeed;
+    }
+    return speed;
+}
+static void SM_ClearPresses()
+{
+    for (int32 c = 0; c <= PLAYER_COUNT; ++c) {
+        InputState *keys = &controller[c].keyUp;
+        for (int32 k = 0; k < (int32)(sizeof(ControllerState) / sizeof(InputState)); ++k) keys[k].press = false;
+        stickL[c].keyUp.press = stickL[c].keyDown.press = stickL[c].keyLeft.press = stickL[c].keyRight.press = false;
+        stickR[c].keyUp.press = stickR[c].keyDown.press = stickR[c].keyLeft.press = stickR[c].keyRight.press = false;
+#if RETRO_REV02
+        stickL[c].keyStick.press = stickR[c].keyStick.press = false;
+        triggerL[c].keyBumper.press = triggerL[c].keyTrigger.press = false;
+        triggerR[c].keyBumper.press = triggerR[c].keyTrigger.press = false;
+#endif
+    }
+}
+
 void RSDK::ProcessEngine()
 {
+    int32 smSpeed = SM_EffectiveSpeed();
     switch (sceneInfo.state) {
         default: break;
 
@@ -421,9 +473,10 @@ void RSDK::ProcessEngine()
             ProcessObjects();
             ProcessParallaxAutoScroll();
 
-            for (int32 i = 1; i < engine.gameSpeed; ++i) {
+            for (int32 i = 1; i < smSpeed; ++i) {
                 if (sceneInfo.state != ENGINESTATE_REGULAR)
                     break;
+                SM_ClearPresses();
 
                 ProcessSceneTimer();
                 ProcessObjects();
@@ -441,9 +494,10 @@ void RSDK::ProcessEngine()
             ProcessInput();
             ProcessPausedObjects();
 
-            for (int32 i = 1; i < engine.gameSpeed; ++i) {
+            for (int32 i = 1; i < smSpeed; ++i) {
                 if (sceneInfo.state != ENGINESTATE_PAUSED)
                     break;
+                SM_ClearPresses();
 
                 ProcessPausedObjects();
             }
@@ -458,9 +512,10 @@ void RSDK::ProcessEngine()
             ProcessInput();
             ProcessFrozenObjects();
 
-            for (int32 i = 1; i < engine.gameSpeed; ++i) {
+            for (int32 i = 1; i < smSpeed; ++i) {
                 if (sceneInfo.state != ENGINESTATE_FROZEN)
                     break;
+                SM_ClearPresses();
 
                 ProcessFrozenObjects();
             }

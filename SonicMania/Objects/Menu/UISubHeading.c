@@ -398,11 +398,14 @@ void UISubHeading_SaveButton_ActionCB(void)
         globals->stock          = saveRAM->stock;
         globals->characterFlags = saveRAM->characterFlags;
         RSDK.SetScene("Encore Mode", "");
-        SceneInfo->listPos += TimeAttackData_GetEncoreListPos(self->saveZoneID, ACT_1, self->frameID);
+        // sonicmania-mobile: continue at the act the player had reached in this zone
+        int32 resume = SaveGame_GetResumeIndex(saveRAM, self->saveZoneID, true, self->frameID);
+        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetEncoreListPos(self->saveZoneID, ACT_1, self->frameID);
     }
     else {
         RSDK.SetScene("Mania Mode", "");
-        SceneInfo->listPos += TimeAttackData_GetManiaListPos(self->saveZoneID, ACT_1, self->frameID);
+        int32 resume = SaveGame_GetResumeIndex(saveRAM, self->saveZoneID, false, self->frameID);
+        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetManiaListPos(self->saveZoneID, ACT_1, self->frameID);
     }
 
     if (!loadingSave) {

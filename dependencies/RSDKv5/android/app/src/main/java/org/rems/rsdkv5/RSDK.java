@@ -93,6 +93,7 @@ public class RSDK extends GameActivity {
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
         baseDir = Prefs.gameDir(this);
+        Prefs.applyZoom(this);
         if (!Prefs.hasData(this)) {
             // launched without data (e.g. from recents) -> go through the launcher
             startActivity(new Intent(this, Launcher.class));
@@ -261,6 +262,7 @@ public class RSDK extends GameActivity {
     public static native boolean nativeMapSprite(int slot, int[] out, int[] meta);
     public static native void nativeMapBackdrop(int camX, int camY, int w, int h, int[] out);
     public static native void nativeMapPlayer(int[] out);
+    public static native boolean nativeMapAvailable();
 
     // ---- in-game map overlay
     private MapOverlayView mapOverlay;

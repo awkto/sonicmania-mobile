@@ -14,6 +14,13 @@ void TitleCard_Update(void)
     RSDK_THIS(TitleCard);
 
     StateMachine_Run(self->state);
+
+    // sonicmania-mobile: the intro part (level frozen, no control) runs 3x as fast
+    for (int32 i = 0; i < 2; ++i) {
+        if (self->state != TitleCard_State_OpeningBG && self->state != TitleCard_State_EnterTitle && self->state != TitleCard_State_ShowingTitle)
+            break;
+        StateMachine_Run(self->state);
+    }
 }
 
 void TitleCard_LateUpdate(void) {}

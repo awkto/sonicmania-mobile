@@ -42,6 +42,19 @@ public class TouchControlsView extends View {
     private Runnable openMap;
 
     public void setOpenMap(Runnable r) { openMap = r; }
+
+    // map only makes sense inside a level (not menus, continue screen, special/bonus stages)
+    private boolean mapEnabled = false;
+    private final Runnable mapPoll = new Runnable() {
+        @Override public void run() {
+            boolean a = false;
+            try { a = RSDK.nativeMapAvailable(); } catch (Throwable ignored) {}
+            if (a != mapEnabled) { mapEnabled = a; invalidate(); }
+            postDelayed(this, 400);
+        }
+    };
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); post(mapPoll); }
+    @Override protected void onDetachedFromWindow() { removeCallbacks(mapPoll); super.onDetachedFromWindow(); }
     private float ffX, ffY, ffR;
     private boolean ffOn = false;
     private int ffSpeed = 3;
@@ -181,7 +194,7 @@ public class TouchControlsView extends View {
         if (Math.hypot(x - ffX, y - ffY) < ffR * 1.6f)
             return new int[] { CTRL_NONE, FF };
         if (Math.hypot(x - mapX, y - mapY) < mapR * 1.6f)
-            return new int[] { CTRL_NONE, MAPBTN };
+            return new int[] { CTRL_NONE, mapEnabled ? MAPBTN : 0 };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
             return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
@@ -223,7 +236,7 @@ public class TouchControlsView extends View {
                 pointers.remove(e.getPointerId(idx));
                 if (p != null && p[1] == GEAR && openSettings != null)
                     openSettings.run();
-                if (p != null && p[1] == MAPBTN && openMap != null)
+                if (p != null && p[1] == MAPBTN && openMap != null && mapEnabled)
                     openMap.run();
 
                 break;
@@ -336,6 +349,13 @@ public class TouchControlsView extends View {
 
     /** simple folded-map icon */
     private void drawMapBtn(Canvas c, boolean on, int base, int lit, int edge) {
+        int saved = -1;
+        if (!mapEnabled) saved = c.saveLayerAlpha(mapX - mapR * 2, mapY - mapR * 2, mapX + mapR * 2, mapY + mapR * 2, 70);
+        drawMapBtnInner(c, on, base, lit, edge);
+        if (saved >= 0) c.restoreToCount(saved);
+    }
+
+    private void drawMapBtnInner(Canvas c, boolean on, int base, int lit, int edge) {
         fill.setColor(col(on ? lit : base, 1f));
         c.drawCircle(mapX, mapY, mapR, fill);
         float w = mapR * 1.1f, h = mapR * 0.8f, x0 = mapX - w / 2, y0 = mapY - h / 2;

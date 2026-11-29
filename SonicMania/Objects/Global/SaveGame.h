@@ -47,10 +47,12 @@ typedef struct {
 #endif
 } SaveRAM;
 
-// sonicmania-mobile: resume point stored in an unused zoneTimes slot (0 = none -> act 1).
-// packed as ((zone + 1) << 8) | act
-#define SAVEGAME_RESUME_SLOT          (31)
-#define SAVEGAME_RESUME_PACK(zone, act) ((((zone) + 1) << 8) | (act))
+// sonicmania-mobile: resume point (Mania + Encore saves) kept in the unused zoneTimes[31].
+// Written whenever a story act loads; holds the scene index inside its category so act 2, act 3
+// and character-specific acts (MSZ1 Knuckles) all come back exactly. 0 / no magic = act 1.
+#define SAVEGAME_RESUME_SLOT  (31)
+#define SAVEGAME_RESUME_MAGIC (0x5D000000)
+#define SAVEGAME_RESUME_PACK(zone, idx) (SAVEGAME_RESUME_MAGIC | ((((zone) + 1) & 0xFF) << 8) | ((idx) & 0xFF))
 
 // Object Class
 struct ObjectSaveGame {
@@ -122,5 +124,9 @@ void SaveGame_SetEmerald(uint8 emeraldID);
 void SaveGame_ClearCollectedSpecialRings(void);
 bool32 SaveGame_GetCollectedSpecialRing(uint8 id);
 void SaveGame_SetCollectedSpecialRing(uint8 id);
+#if MANIA_USE_PLUS
+void SaveGame_TrackResumePoint(void);
+int32 SaveGame_GetResumeIndex(SaveRAM *saveRAM, int32 zoneID, bool32 encore, int32 characterID);
+#endif
 
 #endif //! OBJ_SAVEGAME_H

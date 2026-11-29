@@ -38,4 +38,25 @@ public final class Prefs {
     public static int overlayOpacity(Context c) { return get(c).getInt("overlayOpacity", 45); }
     public static int ffSpeed(Context c) { return get(c).getInt("ffSpeed", 3); }
     public static boolean fullscreen(Context c) { return get(c).getBoolean("fullscreen", true); }
+    /** 0 = original 240 lines, 1 = 288, 2 = 352 (sees more of the level). */
+    public static int zoom(Context c) { return get(c).getInt("zoom", 0); }
+    public static int zoomLines(int zoom) { return zoom == 1 ? 288 : zoom == 2 ? 352 : 240; }
+
+    /** Write Video:pixHeight for the chosen zoom into Settings.ini before the engine reads it. */
+    public static void applyZoom(Context c) {
+        File ini = new File(gameDir(c), "Settings.ini");
+        String line = "pixHeight=" + zoomLines(zoom(c));
+        try {
+            String s = ini.isFile() ? new String(java.nio.file.Files.readAllBytes(ini.toPath()), "UTF-8") : "";
+            if (s.matches("(?s).*(^|\n)pixHeight=[^\n]*.*"))
+                s = s.replaceAll("(^|\n)pixHeight=[^\n]*", "$1" + line);
+            else if (s.contains("[Video]"))
+                s = s.replaceFirst("\\[Video\\][^\n]*\n?", "[Video]\n" + line + "\n");
+            else
+                s = s + (s.isEmpty() || s.endsWith("\n") ? "" : "\n") + "[Video]\n" + line + "\n";
+            java.nio.file.Files.write(ini.toPath(), s.getBytes("UTF-8"));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 }

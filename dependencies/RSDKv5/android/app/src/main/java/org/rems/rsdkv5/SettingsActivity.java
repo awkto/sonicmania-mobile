@@ -28,6 +28,7 @@ public class SettingsActivity extends AppCompatActivity {
     private TextView dataStatus;
     private ProgressBar progress;
     private boolean startedPortrait;
+    private int startedZoom;
     private ActivityResultLauncher<String[]> picker;
 
     private int dp(float v) {
@@ -38,6 +39,7 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         startedPortrait = Prefs.portrait(this);
+        startedZoom = Prefs.zoom(this);
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
 
         ScrollView scroll = new ScrollView(this);
@@ -62,6 +64,19 @@ public class SettingsActivity extends AppCompatActivity {
             updateRestartNote();
         });
         list.addView(orient);
+
+        note("Zoom (see more of the level around you)");
+        RadioGroup zoomGroup = new RadioGroup(this);
+        String[] zoomNames = { "Default (original)", "Zoom 1 (a bit further out)", "Zoom 2 (much further out)" };
+        for (int z = 0; z < 3; ++z)
+            zoomGroup.addView(radio(zoomNames[z], 200 + z));
+        zoomGroup.check(200 + startedZoom);
+        zoomGroup.setOnCheckedChangeListener((g, id) -> {
+            Prefs.get(this).edit().putInt("zoom", id - 200).apply();
+            updateRestartNote();
+        });
+        list.addView(zoomGroup);
+
         restartNote = note("");
         Button restart = button("Restart now", v -> {
             finishAffinity();
@@ -130,8 +145,8 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void updateRestartNote() {
-        boolean changed = Prefs.portrait(this) != startedPortrait;
-        restartNote.setText(changed ? "Orientation changes apply after a restart. Tap Restart now, then open the app again." : "");
+        boolean changed = Prefs.portrait(this) != startedPortrait || Prefs.zoom(this) != startedZoom;
+        restartNote.setText(changed ? "Orientation and zoom changes apply after a restart. Tap Restart now, then open the app again." : "");
         restartNote.setVisibility(changed ? View.VISIBLE : View.GONE);
         ((View) restartNote.getTag()).setVisibility(changed ? View.VISIBLE : View.GONE);
     }

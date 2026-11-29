@@ -60,7 +60,9 @@ public:
 
 private:
     static bool SetupRendering();
+public: // sonicmania-mobile: zoom switches screen size per scene
     static void InitVertexBuffer();
+private:
     static bool InitGraphicsAPI();
 
     static void GetDisplays();

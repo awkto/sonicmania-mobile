@@ -328,16 +328,7 @@ void SaveGame_SaveProgress(void)
                     saveRAM->saveState = SAVEGAME_COMPLETE;
                     saveRAM->zoneID    = ZONE_ERZ;
                 }
-#if MANIA_USE_PLUS
-                saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = 0; // zone done: resume at the next zone's act 1
-#endif
             }
-#if MANIA_USE_PLUS
-            else if (Zone->actID == 0) {
-                // sonicmania-mobile: act 1 cleared -> remember to resume this zone at act 2
-                saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = SAVEGAME_RESUME_PACK(Zone_GetZoneID(), ACT_2);
-            }
-#endif
 #if MANIA_USE_PLUS
         }
 #endif
@@ -510,3 +501,68 @@ void SaveGame_EditorLoad(void) {}
 #endif
 
 void SaveGame_Serialize(void) {}
+
+#if MANIA_USE_PLUS
+// sonicmania-mobile: remember which act of the current zone the player is in, so a save resumes
+// there instead of always at act 1. Called from Zone_StageLoad for every gameplay scene.
+static int32 SaveGame_ResumeBase(int32 zoneID, bool32 encore)
+{
+    return encore ? TimeAttackData_GetEncoreListPos(zoneID, ACT_1, CHAR_SONIC) : TimeAttackData_GetManiaListPos(zoneID, ACT_1, CHAR_SONIC);
+}
+
+void SaveGame_TrackResumePoint(void)
+{
+    if (!isMainGameMode() || globals->saveSlotID == NO_SAVE_SLOT || globals->saveLoaded != STATUS_OK)
+        return;
+
+    int32 zoneID = Zone_GetZoneID();
+    if (zoneID < ZONE_GHZ || zoneID > ZONE_TMZ)
+        return;
+
+    SaveRAM *saveRAM = SaveGame_GetSaveRAM();
+    if (!saveRAM || saveRAM->saveState == SAVEGAME_COMPLETE || saveRAM->zoneID != zoneID)
+        return;
+
+    bool32 encore = globals->gameMode == MODE_ENCORE;
+
+    // scene index inside the "Mania Mode" / "Encore Mode" category (the menu adds it to the category start)
+    uint16 listPos  = SceneInfo->listPos;
+    uint8 category  = SceneInfo->activeCategory;
+    RSDK.SetScene(encore ? "Encore Mode" : "Mania Mode", "");
+    bool32 inList   = SceneInfo->activeCategory == category && listPos >= SceneInfo->listPos;
+    int32 index     = listPos - SceneInfo->listPos;
+    SceneInfo->listPos        = listPos;
+    SceneInfo->activeCategory = category;
+    if (!inList)
+        return;
+
+    int32 base = SaveGame_ResumeBase(zoneID, encore);
+    if (index < base || index > base + 3)
+        return;
+
+    int32 marker = SAVEGAME_RESUME_PACK(zoneID, index);
+    if (saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] != marker) {
+        saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = marker;
+        LogHelpers_Print("sonicmania-mobile: resume point zone %d scene %d", zoneID, index);
+        SaveGame_SaveFile(NULL);
+    }
+}
+
+// returns the scene index (relative to the category start) to resume this zone at, or -1 for the usual act 1
+int32 SaveGame_GetResumeIndex(SaveRAM *saveRAM, int32 zoneID, bool32 encore, int32 characterID)
+{
+    UNUSED(characterID);
+    if (!saveRAM || zoneID < ZONE_GHZ || zoneID > ZONE_TMZ)
+        return -1;
+
+    int32 marker = saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT];
+    if ((marker & 0xFF000000) != SAVEGAME_RESUME_MAGIC || ((marker >> 8) & 0xFF) != zoneID + 1)
+        return -1;
+
+    int32 index = marker & 0xFF;
+    int32 base  = SaveGame_ResumeBase(zoneID, encore);
+    if (index < base || index > base + 3)
+        return -1;
+    return index;
+}
+#endif

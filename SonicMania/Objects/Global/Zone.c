@@ -313,6 +313,10 @@ void Zone_StageLoad(void)
     }
 
     Zone->sfxFail = RSDK.GetSfx("Stage/Fail.wav");
+
+#if MANIA_USE_PLUS
+    SaveGame_TrackResumePoint(); // sonicmania-mobile: saves resume at act 2 / act 3
+#endif
 }
 
 int32 Zone_GetZoneID(void)

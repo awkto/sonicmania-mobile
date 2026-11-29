@@ -43,6 +43,7 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed);
 extern "C" JNIEXPORT jboolean JNICALL jnifunc(nativeMapPause, RSDK, jboolean pause);
 extern "C" JNIEXPORT jstring JNICALL jnifuncN(nativeMapInfo, RSDK);
+extern "C" JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapRender, RSDK, jint layer, jint px, jint py, jint w, jint h, jint shift, jintArray out);
 extern "C" JNIEXPORT jboolean JNICALL jnifunc(nativeMapSprite, RSDK, jint slot, jintArray out, jintArray meta);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapBackdrop, RSDK, jint camX, jint camY, jint w, jint h, jintArray out);

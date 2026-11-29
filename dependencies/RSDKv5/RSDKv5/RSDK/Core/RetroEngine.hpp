@@ -157,6 +157,8 @@ enum GameRegions {
 
 #ifndef SCREEN_YSIZE
 #define SCREEN_YSIZE (240)
+// sonicmania-mobile: zoom-out support, screens can be taller than 240 (Video:pixHeight)
+#define SCREEN_YMAX (480)
 #endif
 
 #define SCREEN_CENTERY (SCREEN_YSIZE / 2)

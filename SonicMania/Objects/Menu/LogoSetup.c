@@ -38,6 +38,7 @@ void LogoSetup_Create(void *data)
         self->visible   = true;
         self->drawGroup = 12;
         self->state     = sku_region == REGION_JP ? LogoSetup_State_CESAScreen : LogoSetup_State_ShowLogos;
+        self->state     = LogoSetup_State_SM_Skip; // sonicmania-mobile: no boot logos, straight to the title
         self->stateDraw = LogoSetup_Draw_Fade;
         self->timer     = 1024;
     }
@@ -76,6 +77,12 @@ bool32 LogoSetup_ImageCallback(void)
 
     LogoSetup->timer++;
     return false;
+}
+
+void LogoSetup_State_SM_Skip(void)
+{
+    ++SceneInfo->listPos;
+    RSDK.LoadScene();
 }
 
 void LogoSetup_State_CESAScreen(void)

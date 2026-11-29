@@ -82,6 +82,19 @@ EMSCRIPTEN_KEEPALIVE void web_map_player(int32 *out)
     out[3] = p->classID != 0;
 }
 
+// is the current scene an actual level (map makes sense)? not menus, continue, special/bonus stages
+EMSCRIPTEN_KEEPALIVE int32 web_map_available()
+{
+    if (sceneInfo.activeCategory >= sceneInfo.categoryCount || !sceneInfo.listCategory)
+        return 0;
+    if ((sceneInfo.state & 3) != ENGINESTATE_REGULAR && (sceneInfo.state & 3) != ENGINESTATE_PAUSED)
+        return 0;
+    const char *cat = sceneInfo.listCategory[sceneInfo.activeCategory].name;
+    if (strcmp(cat, "Mania Mode") && strcmp(cat, "Encore Mode"))
+        return 0;
+    return objectEntityList[0].classID != 0;
+}
+
 // silence music/sfx in the viewer
 EMSCRIPTEN_KEEPALIVE void web_map_mute()
 {

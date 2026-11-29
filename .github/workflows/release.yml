@@ -1,0 +1,89 @@
+# Build and ship on a version tag (v1.2.3):
+#  - web build -> GitHub Pages (players pick their own Data.rsdk; no game data is published)
+#  - Android APK -> attached to a GitHub Release
+# Run it by hand from the Actions tab too (workflow_dispatch): builds both, deploys Pages, no release.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the release
+  pages: write      # deploy Pages
+  id-token: write   # Pages OIDC
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+          actions-cache-folder: emsdk-cache
+      - name: Install ninja
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - name: Build web (bring-your-own Data.rsdk)
+        env:
+          DATA_URL: ''          # GitHub Pages hosts no game data
+          BUILD: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+        run: ./tools/build-web.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.3.11579264" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('dependencies/RSDKv5/android/**/*.gradle*', 'dependencies/RSDKv5/android/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Build APK
+        working-directory: dependencies/RSDKv5/android
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - name: Name the APK
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [ "$GITHUB_REF_TYPE" = tag ] || v=${GITHUB_SHA::8}
+          cp dependencies/RSDKv5/android/app/build/outputs/apk/release/app-release.apk mania-mobile-$v.apk
+          echo "APK=mania-mobile-$v.apk" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: ${{ env.APK }}
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.APK }}
+          generate_release_notes: true

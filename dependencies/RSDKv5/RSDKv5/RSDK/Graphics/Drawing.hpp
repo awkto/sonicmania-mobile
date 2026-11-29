@@ -75,7 +75,7 @@ struct GFXSurface {
 
 struct ScreenInfo {
     // uint16 *frameBuffer;
-    uint16 frameBuffer[SCREEN_XMAX * SCREEN_YSIZE];
+    uint16 frameBuffer[SCREEN_XMAX * SCREEN_YMAX];
     Vector2 position;
     Vector2 size;
     Vector2 center;

@@ -22,6 +22,10 @@ bool RenderDevice::Init()
 {
     const char *gameTitle = gameVerInfo.gameTitle;
 
+#ifdef __EMSCRIPTEN__
+    // sonicmania-mobile: the main loop yields to the browser itself (rAF); SDL must not emscripten_sleep in SwapWindow
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
+#endif
     SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
 
     uint8 flags = 0;
@@ -85,7 +89,7 @@ void RenderDevice::CopyFrameBuffer()
         SDL_LockTexture(screenTexture[s], NULL, (void **)&pixels, &pitch);
 
         uint16 *frameBuffer = screens[s].frameBuffer;
-        for (int32 y = 0; y < SCREEN_YSIZE; ++y) {
+        for (int32 y = 0; y < screens[s].size.y; ++y) {
             memcpy(pixels, frameBuffer, screens[s].size.x * sizeof(uint16));
             frameBuffer += screens[s].pitch;
             pixels += pitch / sizeof(uint16);
@@ -417,7 +421,7 @@ void RenderDevice::InitVertexBuffer()
     for (int32 v = 0; v < vertCount; ++v) {
         RenderVertex *vertex = &vertBuffer[v];
         vertex->pos.x        = NORMALIZE(vertex->pos.x, -1.0, 1.0) * videoSettings.pixWidth;
-        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * SCREEN_YSIZE;
+        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * videoSettings.pixHeight;
 
         if (vertex->tex.x)
             vertex->tex.x = screens[0].size.x * (1.0 / textureSize.x);
@@ -430,7 +434,7 @@ void RenderDevice::InitVertexBuffer()
     for (int32 v = 0; v < 6; ++v) {
         RenderVertex *vertex = &vertBuffer[vertCount + v];
         vertex->pos.x        = NORMALIZE(vertex->pos.x, -1.0, 1.0) * videoSettings.pixWidth;
-        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * SCREEN_YSIZE;
+        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * videoSettings.pixHeight;
 
         // Set the texture to fill the entire screen with all 1024x512 pixels
         if (vertex->tex.x)
@@ -509,7 +513,7 @@ bool RenderDevice::InitGraphicsAPI()
     pixelSize.x = screens[0].size.x;
     pixelSize.y = screens[0].size.y;
 
-    SDL_RenderSetLogicalSize(renderer, videoSettings.pixWidth, SCREEN_YSIZE);
+    SDL_RenderSetLogicalSize(renderer, videoSettings.pixWidth, videoSettings.pixHeight);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
 #if !RETRO_USE_ORIGINAL_CODE
@@ -605,7 +609,7 @@ bool RenderDevice::SetupRendering()
     if (!InitGraphicsAPI() || !InitShaders())
         return false;
 
-    int32 size = videoSettings.pixWidth >= SCREEN_YSIZE ? videoSettings.pixWidth : SCREEN_YSIZE;
+    int32 size = SCREEN_XMAX; // sonicmania-mobile: indexed by x and by y (taller screens)
     scanlines  = (ScanlineInfo *)malloc(size * sizeof(ScanlineInfo));
     memset(scanlines, 0, size * sizeof(ScanlineInfo));
 

@@ -15,6 +15,9 @@ public:
 
     inline static void HandleStreamLoad(ChannelInfo *channel, bool32 async)
     {
+#ifdef __EMSCRIPTEN__
+        async = false; // sonicmania-mobile: no threads on the web build; the thread never ran -> no music
+#endif
         if (async)
             SDL_CreateThread((SDL_ThreadFunction)LoadStream, "LoadStream", (void *)channel);
         else

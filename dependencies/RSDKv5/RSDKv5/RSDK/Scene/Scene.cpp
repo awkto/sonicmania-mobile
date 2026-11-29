@@ -25,8 +25,39 @@ char RSDK::currentSceneID[0x10];
 
 SceneInfo RSDK::sceneInfo;
 
+// sonicmania-mobile: zoom (taller screen) only in actual levels; menus, cutscenes and the
+// special/bonus stages are laid out for 240 lines and keep the original size.
+void RSDK::SM_ApplySceneZoom()
+{
+    static int32 zoomW = 0, zoomH = 0;
+    if (!zoomH) { // first scene: remember the configured (zoomed) size from the render device init
+        zoomW = screens[0].size.x;
+        zoomH = screens[0].size.y;
+    }
+    if (zoomH <= SCREEN_YSIZE || sceneInfo.activeCategory >= sceneInfo.categoryCount)
+        return;
+
+    const char *cat = sceneInfo.listCategory[sceneInfo.activeCategory].name;
+    bool32 level    = !strcmp(cat, "Mania Mode") || !strcmp(cat, "Encore Mode");
+    int32 h         = level ? zoomH : SCREEN_YSIZE;
+    int32 w         = level ? zoomW : (((zoomW * SCREEN_YSIZE / zoomH) + 3) & ~3);
+    if (screens[0].size.y == h && screens[0].size.x == w)
+        return;
+
+    for (int32 s = 0; s < SCREEN_COUNT; ++s) SetScreenSize(s, w, h);
+    RenderDevice::pixelSize.x = w;
+    RenderDevice::pixelSize.y = h;
+#if RETRO_RENDERDEVICE_SDL2
+    videoSettings.pixWidth  = w; // SDL2 vertex setup reads these (EGL keeps the configured size for re-init)
+    videoSettings.pixHeight = h;
+    SDL_RenderSetLogicalSize(RenderDevice::renderer, w, h);
+#endif
+    RenderDevice::InitVertexBuffer();
+}
+
 void RSDK::LoadSceneFolder()
 {
+    SM_ApplySceneZoom();
 #if RETRO_PLATFORM == RETRO_ANDROID
     ShowLoadingIcon();
 #endif

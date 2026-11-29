@@ -9,47 +9,132 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Mania Mobile</title>
+<!--SM_MOBILE-->
+<script>
+  // phones/tablets opening the desktop page go to the mobile layout (add ?desktop to stay)
+  if (window.SM_MOBILE !== true && matchMedia('(pointer: coarse)').matches && !/[?&]desktop/.test(location.search))
+    location.replace('mobile/' + location.search + location.hash);
+</script>
 <style>
-  :root { --bg: #000; --panel: #121218; --fg: #e8e8f0; --muted: #9a9ab0; --accent: #8c96e6; }
+  :root {
+    --bg: #07070d; --bg2: #0f1020; --card: rgba(22, 23, 38, .92); --card-solid: #161726; --line: rgba(255,255,255,.08);
+    --line2: rgba(255,255,255,.14); --fg: #eef0fa; --muted: #9a9cb8; --dim: #6c6e88;
+    --accent: #5b8cff; --accent2: #8f6bff; --accent-fg: #fff; --good: #4fd18b; --warn: #ffb547;
+    --radius: 18px; --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
-    font: 15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font);
     overflow: hidden; overscroll-behavior: none; touch-action: none;
-    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  button, select, input { font: inherit; color: inherit; }
+
+  /* ---- game ---- */
   #app { position: fixed; inset: 0; display: flex; flex-direction: column;
     padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-  #screen { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; flex: none; }
+  #screen { position: relative; width: 100%; aspect-ratio: var(--ar, 4 / 3); background: #000; flex: none; }
   #canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; outline: none; }
   #controls { flex: 1; width: 100%; display: block; touch-action: none; }
-
-  /* landscape: game fills the screen (16:9-ish), controls float on top */
-  body.landscape #app { justify-content: center; align-items: center; }
-  body.landscape #screen { aspect-ratio: auto; width: 100%; height: 100%; }
-  body.landscape #canvas { object-fit: contain; }
+  body.landscape #app, body.desktop #app { justify-content: center; align-items: center; }
+  body.landscape #screen, body.desktop #screen { aspect-ratio: auto; width: 100%; height: 100%; }
+  body.landscape #canvas, body.desktop #canvas { object-fit: contain; }
   body.landscape #controls { position: absolute; inset: 0; }
-  body.nocontrols #controls { display: none; }
+  body.desktop #controls { display: none; }
+  body.desktop { touch-action: auto; }
 
-  #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: rgba(0,0,0,.88); z-index: 10; padding: 16px; }
-  #overlay.hidden, #settings.hidden { display: none; }
-  #settings { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: rgba(0,0,0,.8); z-index: 11; padding: 16px; }
-  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; }
-  .row select { background: #2a2a38; color: var(--fg); border: 0; border-radius: 8px; padding: 8px; font-size: 15px; }
-  .row input[type=checkbox] { width: 22px; height: 22px; }
-  .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid #2a2a38;
-    border-radius: 14px; padding: 20px; }
-  .card h1 { font-size: 20px; margin: 0 0 8px; }
-  .card p { color: var(--muted); margin: 8px 0; }
-  .btn { display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: 0;
-    background: var(--accent); color: #0c0c14; font-weight: 700; font-size: 16px; text-align: center; cursor: pointer; }
-  .btn.secondary { background: #2a2a38; color: var(--fg); }
+  #gear { display: none; position: fixed; top: 14px; right: 14px; z-index: 6; width: 40px; height: 40px; border-radius: 12px;
+    border: 1px solid var(--line2); background: rgba(12,12,22,.6); backdrop-filter: blur(8px); cursor: pointer;
+    opacity: 0; transition: opacity .25s; display: none; place-items: center; }
+  #gear svg { width: 20px; height: 20px; }
+  body.desktop.playing #gear { display: grid; }
+  body.desktop.playing:hover #gear, #gear:focus-visible { opacity: .85; }
+  #gear:hover { opacity: 1 !important; }
+
+  /* ---- shared surfaces ---- */
+  .layer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
+    padding-top: calc(20px + env(safe-area-inset-top)); padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .layer.hidden { display: none; }
+  #overlay { z-index: 10; background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(91,140,255,.22), transparent 60%),
+      radial-gradient(900px 600px at 110% 110%, rgba(143,107,255,.20), transparent 60%),
+      linear-gradient(180deg, #0b0c18, #06060b); overflow: auto; touch-action: pan-y; }
+  #overlay::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .35;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 32px 32px; mask-image: radial-gradient(circle at 50% 40%, #000 30%, transparent 75%); }
+  #settings { z-index: 11; background: rgba(4,4,10,.72); backdrop-filter: blur(6px); overflow: auto; touch-action: pan-y; }
+  .card { position: relative; width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 24px; padding: 26px 24px 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05); }
+
+  /* ---- start screen ---- */
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .brand img { width: 52px; height: 52px; border-radius: 14px; box-shadow: 0 8px 24px rgba(91,140,255,.35); }
+  .brand h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; font-weight: 800; }
+  .brand .sub { color: var(--muted); font-size: 13px; }
+  #status { color: var(--muted); font-size: 13.5px; min-height: 1.45em; }
+  #status.ok::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good);
+    margin-right: 8px; vertical-align: 1px; box-shadow: 0 0 10px var(--good); }
+  progress { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin-top: 12px; border: 0; border-radius: 99px;
+    background: rgba(255,255,255,.08); overflow: hidden; }
+  progress::-webkit-progress-bar { background: rgba(255,255,255,.08); border-radius: 99px; }
+  progress::-webkit-progress-value { background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .2s; }
+  progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; }
+  progress[hidden] { display: none; }
+
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 14px; padding: 15px 16px;
+    border-radius: 14px; border: 1px solid transparent; background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: var(--accent-fg); font-weight: 750; font-size: 16.5px; letter-spacing: .01em; text-align: center; cursor: pointer;
+    box-shadow: 0 10px 30px rgba(91,140,255,.35); transition: transform .12s, filter .12s, box-shadow .12s; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(.985); }
+  .btn.secondary { background: rgba(255,255,255,.05); border-color: var(--line2); color: var(--fg); box-shadow: none; font-weight: 600; font-size: 15px; }
+  .btn.secondary:hover { background: rgba(255,255,255,.09); }
   .btn[hidden] { display: none; }
-  #status { font-size: 13px; color: var(--muted); min-height: 1.4em; }
-  progress { width: 100%; height: 8px; margin-top: 10px; }
-  #ver { position: fixed; right: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); font-size: 10px;
-    color: #55556a; z-index: 5; pointer-events: none; }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row2 .btn { margin-top: 10px; padding: 12px 8px; font-size: 14.5px; white-space: nowrap; }
+  a.btn { text-decoration: none; }
   input[type=file] { display: none; }
+
+  .keys { display: none; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  body.desktop .keys { display: block; }
+  .keys h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 700; }
+  .keys ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; font-size: 13px; color: var(--muted); }
+  .keys li { display: flex; align-items: center; gap: 8px; }
+  kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 6px; font: 600 11.5px/1 var(--font);
+    color: var(--fg); background: linear-gradient(#2a2b40, #1d1e2e); border: 1px solid var(--line2); box-shadow: 0 2px 0 #0c0c14; }
+  .foot { margin-top: 16px; font-size: 11.5px; color: var(--dim); text-align: center; }
+
+  /* ---- settings ---- */
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .sheet-head h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+  .icon-btn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(255,255,255,.04);
+    display: grid; place-items: center; cursor: pointer; }
+  .icon-btn svg { width: 16px; height: 16px; }
+  .group { margin-top: 16px; }
+  .group > h2 { margin: 0 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--dim); font-weight: 700; }
+  .opt { background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-top: 8px; }
+  .opt .label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 600; font-size: 14.5px; }
+  .opt .hint { color: var(--dim); font-size: 12.5px; font-weight: 400; }
+  .seg { display: flex; margin-top: 10px; padding: 3px; gap: 3px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 11px; }
+  .seg button { flex: 1; min-width: 0; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+    font-weight: 600; font-size: 13.5px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+  .seg button:hover { color: var(--fg); }
+  .seg button.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 4px 14px rgba(91,140,255,.35); }
+  select.src { display: none; }
+  .switch { display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 600; font-size: 14.5px; }
+  .switch input { -webkit-appearance: none; appearance: none; width: 44px; height: 26px; border-radius: 99px; background: rgba(255,255,255,.14);
+    position: relative; cursor: pointer; transition: background .2s; flex: none; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(18px); }
+  .note { color: var(--dim); font-size: 12.5px; margin: 14px 2px 0; }
+  .only-desktop { display: none !important; } body.desktop .only-desktop { display: block !important; }
+  body.desktop .only-touch { display: none !important; }
+
+  #ver { position: fixed; right: 10px; bottom: calc(6px + env(safe-area-inset-bottom)); font-size: 10.5px; color: rgba(255,255,255,.25);
+    z-index: 12; pointer-events: none; font-variant-numeric: tabular-nums; }
+  body.playing #ver { display: none; }
+  @media (max-height: 560px) { .card { padding: 18px; } .brand { margin-bottom: 10px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -58,35 +143,87 @@
   <canvas id="controls"></canvas>
 </div>
 
-<div id="overlay">
+<div id="overlay" class="layer">
   <div class="card">
-    <h1>Mania Mobile</h1>
-    <p><a href="map.html" style="color:var(--accent)">Level map viewer →</a></p>
-    <p id="intro">This page contains no game data. Pick the <b>Data.rsdk</b> from your own copy of the game.
-      It stays in this browser (stored locally) so you only do this once.</p>
-    <div id="status"></div>
-    <progress id="progress" hidden></progress>
-    <label class="btn" id="pick" hidden>Choose Data.rsdk<input type="file" id="file"></label>
-    <button class="btn" id="play" hidden>Play</button>
-    <button class="btn secondary" id="forget" hidden>Forget stored Data.rsdk</button>
+    <div class="brand">
+      <img src="icon.svg" alt="">
+      <div><h1>Mania Mobile</h1><div class="sub">Sonic Mania Plus decompilation · plays in your browser</div></div>
+    </div>
+    <div id="status">Starting…</div>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <button class="btn" id="play" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>Play</button>
+    <label class="btn secondary" id="pick" hidden>Use a Data.rsdk file instead<input type="file" id="file"></label>
+    <div class="row2">
+      <a class="btn secondary" href="map.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Level maps</a>
+      <button class="btn secondary" id="open-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</button>
+    </div>
+    <div class="keys">
+      <h2>Keyboard</h2>
+      <ul>
+        <li><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</li>
+        <li><kbd>A</kbd> jump</li>
+        <li><kbd>S</kbd> B button</li>
+        <li><kbd>Q</kbd><kbd>W</kbd> X / Y</li>
+        <li><kbd>Enter</kbd> start · skip</li>
+        <li><kbd>Tab</kbd> select</li>
+        <li><kbd>F</kbd> hold to fast-forward</li>
+        <li>Gamepads work too</li>
+      </ul>
+    </div>
+    <div class="foot">Game data comes from your own copy and stays in this browser.</div>
   </div>
 </div>
-<div id="settings" class="hidden">
+
+<div id="settings" class="layer hidden">
   <div class="card">
-    <h1>Settings</h1>
-    <label class="row">Layout
-      <select id="set-layout"><option value="portrait">Portrait (4:3 + controls)</option><option value="landscape">Landscape</option></select>
-    </label>
-    <label class="row"><span>Vibrate on press</span><input type="checkbox" id="set-haptics"></label>
-    <label class="row">Fast-forward speed
-      <select id="set-ff"><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option></select>
-    </label>
-    <p>Changing layout reloads the page (progress is saved first).</p>
-    <button class="btn" id="set-close">Back to game</button>
+    <div class="sheet-head"><h1>Settings</h1>
+      <button class="icon-btn" id="set-x" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+
+    <div class="group"><h2>Display</h2>
+      <div class="opt"><div class="label">Screen shape <span class="hint">reloads</span></div>
+        <select class="src" id="set-ratio"><option value="43" data-short="4:3 classic">4:3</option><option value="169" data-short="16:9 wide">16:9</option></select></div>
+      <div class="opt"><div class="label">Zoom <span class="hint">see more of the level</span></div>
+        <select class="src" id="set-zoom"><option value="0" data-short="Default">Default</option><option value="1" data-short="Zoom 1">Zoom 1</option><option value="2" data-short="Zoom 2">Zoom 2</option></select></div>
+      <div class="opt only-touch"><div class="label">Layout <span class="hint">reloads</span></div>
+        <select class="src" id="set-layout"><option value="portrait" data-short="Portrait">Portrait</option><option value="landscape" data-short="Landscape">Landscape</option></select></div>
+    </div>
+
+    <div class="group"><h2>Play</h2>
+      <div class="opt"><div class="label">Fast-forward speed <span class="hint">while held</span></div>
+        <select class="src" id="set-ff"><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option></select></div>
+      <label class="opt switch only-touch">Vibrate on press<input type="checkbox" id="set-haptics"></label>
+    </div>
+
+    <div class="group"><h2>Game data</h2>
+      <button class="btn secondary" id="set-redownload" style="margin-top:0">Re-download game data</button>
+    </div>
+    <p class="note">Shape, zoom and layout changes reload the page. Your progress is saved first.</p>
+    <button class="btn" id="set-close">Done</button>
   </div>
 </div>
+<button id="gear" title="Settings (pause first)" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 <div id="ver"></div>
 
+<script>
+  // segmented controls built from the hidden <select>s (boot.js keeps using the selects)
+  window.syncSegs = () => document.querySelectorAll('select.src').forEach((sel) => {
+    sel.nextElementSibling.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === sel.value));
+  });
+  document.querySelectorAll('select.src').forEach((sel) => {
+    const seg = document.createElement('div');
+    seg.className = 'seg';
+    for (const o of sel.options) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.v = o.value; b.textContent = o.dataset.short || o.textContent;
+      b.addEventListener('click', () => {
+        if (sel.value === o.value) return;
+        sel.value = o.value; window.syncSegs(); sel.dispatchEvent(new Event('change'));
+      });
+      seg.appendChild(b);
+    }
+    sel.after(seg);
+  });
+</script>
 <script src="controls.js?v=__BUILD__"></script>
 <script src="boot.js?v=__BUILD__"></script>
 </body>

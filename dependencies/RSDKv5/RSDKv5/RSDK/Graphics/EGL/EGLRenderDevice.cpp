@@ -218,7 +218,7 @@ bool RenderDevice::SetupRendering()
     if (!InitGraphicsAPI() || !InitShaders())
         return false;
 
-    int32 size = videoSettings.pixWidth >= SCREEN_YSIZE ? videoSettings.pixWidth : SCREEN_YSIZE;
+    int32 size = SCREEN_XMAX; // sonicmania-mobile: indexed by x and by y (taller screens)
     if (scanlines)
         free(scanlines);
     scanlines = (ScanlineInfo *)malloc(size * sizeof(ScanlineInfo));
@@ -343,8 +343,9 @@ bool RenderDevice::InitGraphicsAPI()
 #if RETRO_PLATFORM == RETRO_ANDROID
         // sonicmania-mobile: let the screen go narrower than pixWidth (424) so a 4:3 portrait
         // viewport renders natively at 320x240 instead of letterboxing a 16:9 image inside it.
-        if (screenWidth < 320)
-            screenWidth = 320;
+        int32 smMinWidth = ((videoSettings.pixHeight * 4 / 3) + 3) & ~3; // 320 at 240 lines
+        if (screenWidth < smMinWidth)
+            screenWidth = smMinWidth;
 #else
         if (screenWidth < videoSettings.pixWidth)
             screenWidth = videoSettings.pixWidth;
@@ -433,6 +434,7 @@ bool RenderDevice::InitGraphicsAPI()
 
     lastShaderID = -1;
     InitVertexBuffer();
+    SM_ApplySceneZoom(); // sonicmania-mobile: surface re-created in a menu -> back to 240 lines there
     engine.inFocus          = 1;
     videoSettings.viewportX = viewportPos.x;
     videoSettings.viewportY = viewportPos.y;
@@ -627,7 +629,7 @@ void RenderDevice::CopyFrameBuffer()
 
     for (int32 s = 0; s < videoSettings.screenCount; ++s) {
         glBindTexture(GL_TEXTURE_2D, screenTextures[s]);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, screens[s].pitch, SCREEN_YSIZE, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, screens[s].frameBuffer);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, screens[s].pitch, screens[s].size.y, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, screens[s].frameBuffer);
     }
 }
 

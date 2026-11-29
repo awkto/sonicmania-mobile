@@ -352,6 +352,12 @@ void RSDK::LoadSettingsINI()
         videoSettings.tripleBuffered = iniparser_getboolean(ini, "Video:tripleBuffering", false);
 
         videoSettings.pixWidth = iniparser_getint(ini, "Video:pixWidth", DEFAULT_PIXWIDTH);
+        // sonicmania-mobile: zoom out = taller screen (multiple of 16, 240..SCREEN_YMAX)
+        videoSettings.pixHeight = iniparser_getint(ini, "Video:pixHeight", SCREEN_YSIZE) & ~15;
+        if (videoSettings.pixHeight < SCREEN_YSIZE)
+            videoSettings.pixHeight = SCREEN_YSIZE;
+        if (videoSettings.pixHeight > SCREEN_YMAX)
+            videoSettings.pixHeight = SCREEN_YMAX;
 
         videoSettings.windowWidth   = iniparser_getint(ini, "Video:winWidth", DEFAULT_PIXWIDTH);
         videoSettings.windowHeight  = iniparser_getint(ini, "Video:winHeight", SCREEN_YSIZE);
