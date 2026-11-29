@@ -7,7 +7,8 @@
 const PAD = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, A: 16, B: 32, X: 64, Y: 128, START: 256, SELECT: 512 };
 const GEAR = 1 << 30; // UI-only, opens settings, never sent to the engine
 const FF = 1 << 29;   // UI-only, fast-forward while held
-const UI_BITS = GEAR | FF;
+const MAPB = 1 << 28; // UI-only, opens the level map
+const UI_BITS = GEAR | FF | MAPB;
 
 class TouchControls {
   constructor(canvas, layout, overlay, onMask, onSettings) {
@@ -60,6 +61,9 @@ class TouchControls {
     this.gearX = this.f('settings', 'x', 0.07) * w;
     this.gearY = this.f('settings', 'y', 0.08) * h;
     this.gearR = this.f('settings', 'r', 0.045) * u;
+    this.mapX = this.f('map', 'x', 0.19) * w;
+    this.mapY = this.f('map', 'y', 0.08) * h;
+    this.mapR = this.f('map', 'r', 0.045) * u;
     this.ffX = this.f('ff', 'x', 0.93) * w;
     this.ffY = this.f('ff', 'y', 0.08) * h;
     this.ffR = this.f('ff', 'r', 0.045) * u;
@@ -103,6 +107,7 @@ class TouchControls {
   capture(x, y) {
     if (Math.hypot(x - this.gearX, y - this.gearY) < this.gearR * 1.6) return { ctrl: 'none', mask: GEAR };
     if (Math.hypot(x - this.ffX, y - this.ffY) < this.ffR * 1.6) return { ctrl: 'none', mask: FF };
+    if (Math.hypot(x - this.mapX, y - this.mapY) < this.mapR * 1.6) return { ctrl: 'none', mask: MAPB };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
     if (this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
@@ -129,6 +134,7 @@ class TouchControls {
       const p = this.pointers.get(e.pointerId);
       this.pointers.delete(e.pointerId);
       if (p && p.mask === GEAR && e.type === 'pointerup' && this.onSettings) this.onSettings();
+      if (p && p.mask === MAPB && e.type === 'pointerup' && this.mapEnabled && this.onMap) this.onMap();
     }
     let m = 0;
     for (const p of this.pointers.values()) m |= p.mask;
@@ -205,6 +211,22 @@ class TouchControls {
     g.beginPath(); g.arc(this.gearX, this.gearY, rOut * 0.95, 0, Math.PI * 2); g.fill();
     g.fillStyle = this.col(m & GEAR ? lit : base, 1);
     g.beginPath(); g.arc(this.gearX, this.gearY, this.gearR * 0.3, 0, Math.PI * 2); g.fill();
+
+    // level map (dimmed outside levels)
+    g.save();
+    if (!this.mapEnabled) g.globalAlpha = 0.3;
+    g.fillStyle = this.col(m & MAPB ? lit : base, 1);
+    g.beginPath(); g.arc(this.mapX, this.mapY, this.mapR, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = this.col(edge, 0.95); g.lineWidth = this.mapR * 0.12; g.lineJoin = 'round';
+    const q = this.mapR * 0.5;
+    g.beginPath();
+    g.moveTo(this.mapX - q, this.mapY - q * 0.7); g.lineTo(this.mapX - q * 0.33, this.mapY - q); g.lineTo(this.mapX + q * 0.33, this.mapY - q * 0.7);
+    g.lineTo(this.mapX + q, this.mapY - q); g.lineTo(this.mapX + q, this.mapY + q * 0.7); g.lineTo(this.mapX + q * 0.33, this.mapY + q);
+    g.lineTo(this.mapX - q * 0.33, this.mapY + q * 0.7); g.lineTo(this.mapX - q, this.mapY + q); g.closePath();
+    g.moveTo(this.mapX - q * 0.33, this.mapY - q); g.lineTo(this.mapX - q * 0.33, this.mapY + q * 0.7);
+    g.moveTo(this.mapX + q * 0.33, this.mapY - q * 0.7); g.lineTo(this.mapX + q * 0.33, this.mapY + q);
+    g.stroke();
+    g.restore();
 
     // fast-forward toggle
     const ffLit = this.ffOn || (m & FF);

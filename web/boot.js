@@ -42,6 +42,11 @@ if (isTouch) {
     controls.haptics = store.get('haptics', '1') === '1';
     controls.ffSpeed = Number(store.get('ffSpeed', '3'));
     controls.onSpeed = setSpeed;
+    controls.onMap = () => { if (window.LiveMap && !LiveMap.busy) (LiveMap.open ? LiveMap.hide() : LiveMap.show()); };
+    setInterval(() => { // map button only lit in real levels
+      const on = !!(started && Module._web_map_available && Module._web_map_available());
+      if (on !== controls.mapEnabled) { controls.mapEnabled = on; controls.draw(); }
+    }, 400);
   }).catch((e) => console.error('layout.json', e));
   addEventListener('blur', () => controls && controls.release());
   document.addEventListener('visibilitychange', () => { if (document.hidden && controls) controls.release(); });
@@ -54,6 +59,11 @@ if (isTouch) {
   addEventListener('keydown', (e) => {
     if (typing(e)) return;
     const c = e.code;
+    if (c === 'KeyR') { // record video (works with the map open too)
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat && started && window.Recorder) Recorder.toggle();
+      return;
+    }
     if (window.LiveMap && LiveMap.open) { // map open: it gets every key, the game none
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) LiveMap.key(e);
@@ -75,7 +85,7 @@ if (isTouch) {
     else if (!e.repeat && c === 'KeyW') setRatio(wide ? '43' : '169');
   }, true);
   addEventListener('keyup', (e) => {
-    if ((window.LiveMap && LiveMap.open) || e.code === 'KeyM') { e.stopPropagation(); return; }
+    if ((window.LiveMap && LiveMap.open) || e.code === 'KeyM' || e.code === 'KeyR') { e.stopPropagation(); return; }
     if (e.code === 'KeyF' || e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); ffSet(false); }
     else if (e.code === 'KeyZ' || e.code === 'KeyW') e.stopPropagation();
   }, true);
@@ -259,7 +269,29 @@ $('file').addEventListener('change', async (e) => {
 });
 
 let started = false;
+// asked once: Plus content needs Sonic Mania Plus; saved, changeable in Settings
+function askPlus() {
+  if (store.get('plus', null) !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const d = document.createElement('div');
+    d.className = 'layer';
+    d.style.cssText = 'position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(5,8,20,.72);padding:16px';
+    d.innerHTML = `<div style="max-width:420px;padding:22px;border-radius:18px;background:var(--card,#141a33);color:var(--fg,#fff);font:15px/1.45 var(--font,system-ui,sans-serif);box-shadow:0 20px 60px rgba(0,0,0,.5)">
+      <h2 style="margin:0 0 8px;font-size:19px">Sonic Mania Plus content?</h2>
+      <p style="margin:0 0 16px;opacity:.85">Encore Mode, Mighty and Ray are part of Sonic Mania Plus. Turn them on only if you own Plus. You can change this later in Settings.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-v="1">I own Plus: turn on</button><button class="btn secondary" data-v="0">Without Plus</button></div></div>`;
+    d.addEventListener('click', (e) => {
+      const v = e.target.closest('button') && e.target.closest('button').dataset.v;
+      if (v === undefined) return;
+      store.set('plus', v);
+      d.remove();
+      resolve();
+    });
+    document.body.appendChild(d);
+  });
+}
 $('play').addEventListener('click', async () => {
+  await askPlus();
   $('overlay').classList.add('hidden');
   if (isTouch) {
     try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
@@ -288,6 +320,7 @@ function openSettings() {
   $('set-haptics').checked = store.get('haptics', '1') === '1';
   $('set-loose').checked = store.get('loose', '0') === '1';
   $('set-plus').checked = store.get('plus', '1') === '1';
+  $('set-record').textContent = window.Recorder && Recorder.recording ? 'Stop and save' : 'Start recording';
   $('set-ff').value = store.get('ffSpeed', '3');
   if (window.syncSegs) syncSegs();
   $('settings').classList.remove('hidden');
@@ -300,6 +333,11 @@ if (!DATA_URL) $('set-redownload').textContent = 'Replace Data.rsdk';
 $('set-haptics').addEventListener('change', (e) => {
   store.set('haptics', e.target.checked ? '1' : '0');
   if (controls) controls.haptics = e.target.checked;
+});
+$('set-record').addEventListener('click', () => {
+  if (!window.Recorder) return;
+  if (Recorder.recording) Recorder.stop();
+  else if (started) { closeSettings(); Recorder.start(); }
 });
 $('set-plus').addEventListener('change', (e) => reloadWith('plus', e.target.checked ? '1' : '0')); // engine reads it at start-up
 $('set-loose').addEventListener('change', (e) => {

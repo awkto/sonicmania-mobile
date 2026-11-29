@@ -113,7 +113,24 @@ public class Launcher extends AppCompatActivity {
     }
 
     private void startGame() {
+        // asked once: Plus content needs Sonic Mania Plus; the answer is saved and can be changed in Settings
+        if (!Prefs.get(this).contains("plus")) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Sonic Mania Plus content?")
+                .setMessage("Encore Mode, Mighty and Ray are part of Sonic Mania Plus. Turn them on only if you own Plus.\n\n"
+                            + "You can change this later in Settings.")
+                .setCancelable(false)
+                .setPositiveButton("I own Plus: turn on", (d, w) -> choosePlus(true))
+                .setNegativeButton("Without Plus", (d, w) -> choosePlus(false))
+                .show();
+            return;
+        }
         startActivity(new Intent(this, RSDK.class));
         finish();
+    }
+
+    private void choosePlus(boolean on) {
+        Prefs.get(this).edit().putBoolean("plus", on).apply();
+        startGame();
     }
 }

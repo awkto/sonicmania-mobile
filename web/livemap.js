@@ -32,17 +32,46 @@ window.LiveMap = (() => {
     bar.style.cssText = 'position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;border-radius:999px;'
       + 'background:rgba(10,14,30,.82);color:#fff;font:600 13px/1.2 system-ui,sans-serif;pointer-events:none;white-space:nowrap';
     bar.textContent = 'Map · drag / arrows to pan · wheel / + − zoom · C centre · M or Esc to close';
-    root.append(view, bar);
+    const close = document.createElement('button');
+    close.textContent = '✕';
+    close.setAttribute('aria-label', 'Close map');
+    close.style.cssText = 'position:absolute;right:14px;top:14px;width:44px;height:44px;border:0;border-radius:50%;'
+      + 'background:rgba(10,14,30,.82);color:#fff;font:600 20px/1 system-ui,sans-serif;cursor:pointer';
+    close.addEventListener('pointerdown', (e) => e.stopPropagation());
+    close.addEventListener('click', (e) => { e.stopPropagation(); hide(); });
+    root.append(view, bar, close);
+    if (window.SM_MOBILE) bar.textContent = 'Map · drag to pan · pinch to zoom · ✕ to close';
     document.body.appendChild(root);
     g = view.getContext('2d');
-    let drag = null;
-    root.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; root.setPointerCapture(e.pointerId); root.style.cursor = 'grabbing'; });
-    root.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      cam.x -= (e.clientX - drag.x) / cam.z; cam.y -= (e.clientY - drag.y) / cam.z;
-      drag = { x: e.clientX, y: e.clientY }; draw();
+    // one pointer pans, two pointers pinch-zoom around their midpoint
+    const pts = new Map();
+    const mid = () => { const a = [...pts.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) }; };
+    let last = null;
+    root.addEventListener('pointerdown', (e) => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      root.setPointerCapture(e.pointerId); root.style.cursor = 'grabbing';
+      last = pts.size === 2 ? mid() : null;
     });
-    root.addEventListener('pointerup', () => { drag = null; root.style.cursor = 'grab'; });
+    root.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      if (pts.size === 1) {
+        cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z;
+        p.x = e.clientX; p.y = e.clientY;
+      } else if (pts.size === 2) {
+        p.x = e.clientX; p.y = e.clientY;
+        const m = mid();
+        if (last && last.d > 0) {
+          cam.x -= (m.x - last.x) / cam.z; cam.y -= (m.y - last.y) / cam.z;
+          zoomAt(m.d / last.d, m.x, m.y);
+        }
+        last = m;
+      }
+      draw();
+    });
+    const up = (e) => { pts.delete(e.pointerId); last = pts.size === 2 ? mid() : null; if (!pts.size) root.style.cursor = 'grab'; };
+    root.addEventListener('pointerup', up);
+    root.addEventListener('pointercancel', up);
     root.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
     addEventListener('resize', draw);
   }
@@ -70,10 +99,14 @@ window.LiveMap = (() => {
     return 'pending';
   }
 
+  // exactly one redraw loop while the map is open (draw() itself never schedules anything)
+  function loop() { if (!open) return; draw(); loop.raf = requestAnimationFrame(loop); }
+
   function draw() {
     if (!open || !info) return;
     const dpr = devicePixelRatio || 1;
-    view.width = Math.round(innerWidth * dpr); view.height = Math.round(innerHeight * dpr);
+    const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+    if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#0b0b10'; g.fillRect(0, 0, view.width, view.height);
     if (backdrop) {
@@ -95,7 +128,7 @@ window.LiveMap = (() => {
         for (let cx = x0; cx <= x1; cx++) {
           const key = `${l.index}:${L}:${cx}:${cy}`;
           let c = cache.get(key);
-          if (c === undefined) { if (budget-- <= 0) { requestAnimationFrame(draw); continue; } c = chunk(l.index, cx, cy, L); }
+          if (c === undefined) { if (budget-- <= 0) continue; c = chunk(l.index, cx, cy, L); } // rest next frame
           if (!c || c === 'pending') continue;
           const dx0 = Math.round(offX + cx * size * s), dy0 = Math.round(offY + cy * size * s);
           g.drawImage(c, dx0, dy0, Math.round(offX + (cx + 1) * size * s) - dx0, Math.round(offY + (cy + 1) * size * s) - dy0);
@@ -113,7 +146,6 @@ window.LiveMap = (() => {
     } else {
       g.fillStyle = '#2f7bff'; g.beginPath(); g.arc(px, py, 6 * dpr, 0, Math.PI * 2); g.fill();
     }
-    if (open) { cancelAnimationFrame(draw.raf); draw.raf = requestAnimationFrame(draw); }
   }
 
   async function show() {
@@ -147,13 +179,15 @@ window.LiveMap = (() => {
     open = true; busy = false;
     cam.z = 0.5;
     centre();
+    cancelAnimationFrame(loop.raf);
+    loop.raf = requestAnimationFrame(loop);
     return true;
   }
 
   function hide() {
     if (!open) return;
     open = false;
-    cancelAnimationFrame(draw.raf);
+    cancelAnimationFrame(loop.raf);
     root.style.display = 'none';
     if (cache) for (const b of cache.values()) if (b && b !== 'pending') b.close();
     cache = null;

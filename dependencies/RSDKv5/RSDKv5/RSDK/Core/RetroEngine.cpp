@@ -1,6 +1,10 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 // resolves with the requestAnimationFrame timestamp (ms)
+// sonicmania-mobile: video capture mode (see web/recorder.js): one game frame per refresh + a hook per frame
+int smCaptureMode = 0;
+EM_JS(void, sm_frame_hook, (), { if (Module.onSMFrame) Module.onSMFrame(); });
+extern "C" EMSCRIPTEN_KEEPALIVE void web_set_capture(int on) { smCaptureMode = on ? 1 : 0; }
 EM_ASYNC_JS(double, sm_wait_frame, (), { return await new Promise((r) => requestAnimationFrame(r)); });
 #endif
 #include "RSDK/Core/RetroEngine.hpp"
@@ -131,6 +135,8 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
                 smAcc += now - smLast;
             smLast = now;
             const double period = 1000.0 / 60.0;
+            if (smCaptureMode) // video capture: exactly one game frame per display refresh, whatever the timing
+                smAcc = period;
             if (smAcc > period * 4) // tab was hidden / long hitch: don't try to catch up
                 smAcc = period;
             if (smAcc >= period - 3.0) {
@@ -143,7 +149,10 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
         {
             if (::webMapPaused) { // map viewer: scene loaded, stop simulating/rendering
                 ::webMapPausedAck = true;
-                emscripten_sleep(50);
+                if (smCaptureMode)
+                    sm_frame_hook(); // keep the capture going (map overlay) at one picture per refresh
+                else
+                    emscripten_sleep(50);
                 continue;
             }
             ++::webMapFrame;
@@ -373,6 +382,10 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
                 RenderDevice::ProcessDimming();
 
             RenderDevice::FlipScreen();
+#ifdef __EMSCRIPTEN__
+            if (smCaptureMode)
+                sm_frame_hook(); // recorder grabs this exact frame
+#endif
         }
     }
 

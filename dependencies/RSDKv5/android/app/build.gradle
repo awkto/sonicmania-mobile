@@ -14,8 +14,8 @@ android {
         applicationId "dev.awkto.sonicmania"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 505
-        versionName "0.5.5"
+        versionCode 600
+        versionName "0.6.0"
         if(project.hasProperty("RETRO_DISABLE_PLUS"))
             autobuildFlag = true
         if(project.hasProperty("RETRO_REVISION"))
@@ -32,10 +32,20 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file("../release-key.jks")
-            storePassword "retroengine"
-            keyAlias "key0"
-            keyPassword "retroengine"
+            // Mania Mobile releases are signed with the project key from the environment (CI secrets:
+            // ANDROID_KEYSTORE_FILE + passwords). Without it, fall back to upstream's public test key.
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_STORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            } else {
+                storeFile file("../release-key.jks")
+                storePassword "retroengine"
+                keyAlias "key0"
+                keyPassword "retroengine"
+            }
         }
     }
 
