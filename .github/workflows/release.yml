@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Build and ship on a version tag (v1.2.3):
 #  - web build -> GitHub Pages (players pick their own Data.rsdk; no game data is published)
-#  - Android APK -> attached to a GitHub Release
-# Run it by hand from the Actions tab too (workflow_dispatch): builds both, deploys Pages, no release.
+#  - Android APK, Windows and Linux builds -> attached to a GitHub Release
+# Run it by hand from the Actions tab too (workflow_dispatch): builds everything and keeps the builds as
+# workflow artifacts; Pages is only deployed from main, and there is no release.
 name: release
 
 on:
@@ -40,6 +41,7 @@ jobs:
 
   pages:
     needs: web
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write      # deploy Pages
@@ -53,8 +55,6 @@ jobs:
 
   apk:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write   # create the release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -94,13 +94,96 @@ jobs:
         with:
           name: apk
           path: ${{ env.APK }}
+
+  # Desktop builds: one executable with the game linked in, SDL2 for video/audio/input (same back end as the web build).
+  # Distributed binaries keep Plus content off by default (RETRO_DISABLE_PLUS); players turn it on in Settings.ini.
+  linux:
+    runs-on: ubuntu-22.04   # older glibc, so the binary runs on more distros
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build libsdl2-dev libogg-dev libtheora-dev
+      - name: Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRETRO_SUBSYSTEM=SDL2 -DGAME_STATIC=ON -DRETRO_DISABLE_PLUS=ON
+          cmake --build build -j"$(nproc)"
+      - name: Package
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [ "$GITHUB_REF_TYPE" = tag ] || v=${GITHUB_SHA::8}
+          d=mania-mobile-$v-linux-x64
+          mkdir "$d"
+          cp build/dependencies/RSDKv5/RSDKv5U "$d/SonicMania"
+          strip "$d/SonicMania"
+          cp desktop/README.txt desktop/Settings.ini LICENSE.md LICENSE-MIT "$d/"
+          cp dependencies/RSDKv5/LICENSE.md "$d/LICENSE-RSDKv5.md"
+          tar czf "$d.tar.gz" "$d"
+          echo "PKG=$d.tar.gz" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: ${{ env.PKG }}
+
+  windows:
+    runs-on: windows-latest
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-x64-windows-static-sdl2-ogg-theora
+      - name: Install dependencies (static)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg" install sdl2 libogg libtheora --triplet x64-windows-static
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_POLICY_DEFAULT_CMP0091=NEW `
+            "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`$<`$<CONFIG:Debug>:Debug>" `
+            -DRETRO_SUBSYSTEM=SDL2 -DGAME_STATIC=ON -DRETRO_DISABLE_PLUS=ON
+          cmake --build build --config Release --parallel
+      - name: Package
+        shell: bash
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [ "$GITHUB_REF_TYPE" = tag ] || v=${GITHUB_SHA::8}
+          d=mania-mobile-$v-windows-x64
+          mkdir "$d"
+          cp build/dependencies/RSDKv5/Release/RSDKv5U.exe "$d/SonicMania.exe"
+          cp desktop/README.txt desktop/Settings.ini LICENSE.md LICENSE-MIT "$d/"
+          cp dependencies/RSDKv5/LICENSE.md "$d/LICENSE-RSDKv5.md"
+          7z a -tzip "$d.zip" "$d" > /dev/null
+          echo "PKG=$d.zip" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: ${{ env.PKG }}
+
+  release:
+    needs: [apk, linux, windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: List files
+        run: ls -la out
       - name: Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: ${{ env.APK }}
+          files: out/*
           body: |
-            **Android:** download `${{ env.APK }}` below and install it. On first launch, pick the `Data.rsdk` from your own copy of Sonic Mania (version 1.06 or later).
+            **Android:** download the `.apk` below and install it. On first launch, pick the `Data.rsdk` from your own copy of Sonic Mania (version 1.06 or later).
+            **Windows / Linux:** download the `.zip` / `.tar.gz`, put your `Data.rsdk` next to the `SonicMania` program and run it. See `README.txt` inside (Plus content is a switch in `Settings.ini`).
             **Web:** play at https://awkto.github.io/sonicmania-mobile/ and pick your own `Data.rsdk`.
 
             You need your own copy of Sonic Mania. This project contains no game assets.

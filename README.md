@@ -4,6 +4,7 @@ An unofficial fork of the [Sonic Mania decompilation](https://github.com/RSDKMod
 
 - **an Android app** with on-screen touch controls, made for portrait phones (game on top, controls below);
 - **a WebAssembly build** that runs in the browser, on desktop (keyboard or gamepad) and on phones (touch);
+- **Windows and Linux builds**: a single program with the game built in, ready to run next to your `Data.rsdk`;
 - **a level map**: a full-act map with the player's live position, plus a standalone map viewer for every act.
 
 It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the RSDKModding team.
@@ -62,13 +63,28 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew assembleRelease
 ```
 
+### Windows and Linux
+
+One executable with the game linked in, using SDL2 (the same back end as the web build).
+
+```sh
+# Linux: sudo apt install cmake ninja-build libsdl2-dev libogg-dev libtheora-dev
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRETRO_SUBSYSTEM=SDL2 -DGAME_STATIC=ON
+cmake --build build      # build/dependencies/RSDKv5/RSDKv5U
+```
+
+On Windows, install `sdl2 libogg libtheora` with vcpkg and add `-DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake`
+(see the `windows` job in `.github/workflows/release.yml` for a fully static build).
+Put `Data.rsdk` next to the program. Plus content is the `plusContent` switch in `Settings.ini`;
+builds made with `-DRETRO_DISABLE_PLUS=ON` (as the releases are) default it to off.
+
 ### Releases
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which:
 - builds the web version and deploys it to GitHub Pages;
-- builds the APK and attaches it to a GitHub release.
+- builds the APK, the Windows `.zip` and the Linux `.tar.gz` and attaches them to a GitHub release.
 
-The desktop builds and other platforms from upstream still build as described in the [upstream README](#upstream-readme) below.
+Other platforms from upstream still build as described in the [upstream README](#upstream-readme) below.
 
 ## Licensing
 
@@ -83,7 +99,7 @@ This is a fork, so two sets of terms apply:
   - every fork keeps those licenses;
   - pre-built binaries must ship with DLC (Plus content) **off by default**.
 
-  Built APKs and web builds are covered by those terms too.
+  Built APKs, desktop and web builds are covered by those terms too.
 - **New files written for this fork** are under the [MIT License](LICENSE-MIT) and carry an `SPDX-License-Identifier: MIT` header. These are the web front end, the touch layout, the build scripts, the release workflow, the map viewer and the Android settings, touch and map code (see `LICENSE-MIT` for the list). MIT applies only to that text; those files are only useful together with the upstream-licensed engine and game code.
 
 ### Credits

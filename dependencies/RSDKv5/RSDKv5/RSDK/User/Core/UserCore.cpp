@@ -642,6 +642,9 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
         }
 
 #if RETRO_REV02
+        // sonicmania-mobile: keep the Plus switch across saves (read in LoadSettingsINI)
+        WriteText(file, "; Plus content (Encore Mode, Mighty & Ray): y = on. Needs Data.rsdk from v1.06 or later. Applies at start-up\n");
+        WriteText(file, "plusContent=%s\n", (ini ? iniparser_getboolean(ini, "Game:plusContent", !RSDK_AUTOBUILD) : !RSDK_AUTOBUILD) ? "y" : "n");
         WriteText(file, "language=%d\n", SKU::curSKU.language);
 #else
         WriteText(file, "language=%d\n", gameVerInfo.language);

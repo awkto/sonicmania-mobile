@@ -29,6 +29,7 @@ format allows comments):
 
   web/                         (web front end, map viewer, live map)
   controls/layout.json
+  desktop/                     (README.txt and Settings.ini shipped with desktop builds)
   tools/build-web.sh
   tools/deploy-web.sh
   tools/embed_shaders.py
