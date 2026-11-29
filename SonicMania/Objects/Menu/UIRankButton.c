@@ -21,6 +21,9 @@ void UIRankButton_Update(void)
     self->touchPosSizeS.y   = self->size.y + 0x60000;
 
     StateMachine_Run(self->state);
+    // mobile: speed up the transition that follows a button press
+    for (int32 smi = 0; smi < 2 && (self->state == UIRankButton_State_Selected); ++smi)
+        StateMachine_Run(self->state);
 
     if (self->leaderboardEntry) {
         if (self->leaderboardEntry != self->prevLeaderboardEntry || self->leaderboardEntry->status != self->prevLeaderboardEntryStatus) {

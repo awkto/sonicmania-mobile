@@ -22,6 +22,9 @@ void UISaveSlot_Update(void)
     }
 
     StateMachine_Run(self->state);
+    // mobile: speed up the transition that follows a button press
+    for (int32 smi = 0; smi < 2 && (self->state == UISaveSlot_State_Selected); ++smi)
+        StateMachine_Run(self->state);
 
     if (++self->zoneIconSprX >= 192)
         self->zoneIconSprX -= 192;

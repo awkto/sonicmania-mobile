@@ -27,6 +27,9 @@ void UIModeButton_Update(void)
     }
 
     StateMachine_Run(self->state);
+    // mobile: speed up the transition that follows a button press
+    for (int32 smi = 0; smi < 2 && (self->state == UIModeButton_State_Selected); ++smi)
+        StateMachine_Run(self->state);
 }
 
 void UIModeButton_LateUpdate(void) {}

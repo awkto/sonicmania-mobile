@@ -213,8 +213,8 @@ void MenuSetup_StartTransition(void (*callback)(void), int32 delay)
 
     menuSetup->active    = ACTIVE_ALWAYS;
     menuSetup->fadeColor = 0x000000;
-    menuSetup->fadeShift = 5;
-    menuSetup->delay     = delay;
+    menuSetup->fadeShift = 7;         // mobile: 4x faster fade
+    menuSetup->delay     = delay / 4;
 #if MANIA_USE_PLUS
     menuSetup->state = ManiaModeMenu_State_HandleTransition;
 #else

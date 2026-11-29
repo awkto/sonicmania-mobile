@@ -14,6 +14,9 @@ void UITransition_Update(void)
     RSDK_THIS(UITransition);
 
     StateMachine_Run(self->state);
+    // mobile: speed up the transition that follows a button press
+    for (int32 smi = 0; smi < 2 && (self->state != UITransition_State_Init); ++smi)
+        StateMachine_Run(self->state);
 }
 
 void UITransition_LateUpdate(void) {}

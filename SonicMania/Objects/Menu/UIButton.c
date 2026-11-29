@@ -37,6 +37,9 @@ void UIButton_Update(void)
         choice->visible = true;
 
     StateMachine_Run(self->state);
+    // mobile: speed up the transition that follows a button press
+    for (int32 smi = 0; smi < 2 && (self->state == UIButton_State_Selected); ++smi)
+        StateMachine_Run(self->state);
 
     EntityUIControl *parent = (EntityUIControl *)self->parent;
     if (parent && self->state == UIButton_State_HandleButtonEnter

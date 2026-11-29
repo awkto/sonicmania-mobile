@@ -399,7 +399,7 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
 
 // sonicmania-mobile: menus/title run faster (they feel sluggish on a phone), and extra
 // fast-forward sub-steps must not see the same button press again (one tap = one menu move).
-int32 smMenuSpeed = 4;
+int32 smMenuSpeed = 1; // menus run at normal speed; only post-press transitions are sped up (game code)
 static int32 SM_EffectiveSpeed()
 {
     int32 speed = engine.gameSpeed;
