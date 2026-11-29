@@ -30,6 +30,7 @@ public class SettingsActivity extends AppCompatActivity {
     private ProgressBar progress;
     private boolean startedPortrait;
     private int startedZoom;
+    private boolean startedPlus;
     private ActivityResultLauncher<String[]> picker;
 
     private int dp(float v) {
@@ -41,6 +42,7 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         startedPortrait = Prefs.portrait(this);
         startedZoom = Prefs.zoom(this);
+        startedPlus = Prefs.plus(this);
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
 
         ScrollView scroll = new ScrollView(this);
@@ -85,6 +87,17 @@ public class SettingsActivity extends AppCompatActivity {
         loose.setPadding(0, dp(10), 0, dp(10));
         loose.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("looseCamera", on).apply());
         list.addView(loose);
+
+        SwitchCompat plus = new SwitchCompat(this);
+        plus.setText("Plus content (Encore Mode, Mighty and Ray; needs Sonic Mania Plus)");
+        plus.setTextColor(Color.WHITE);
+        plus.setChecked(startedPlus);
+        plus.setPadding(0, dp(10), 0, dp(10));
+        plus.setOnCheckedChangeListener((b, on) -> {
+            Prefs.get(this).edit().putBoolean("plus", on).apply();
+            updateRestartNote();
+        });
+        list.addView(plus);
 
         restartNote = note("");
         Button restart = button("Restart now", v -> {
@@ -154,8 +167,8 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void updateRestartNote() {
-        boolean changed = Prefs.portrait(this) != startedPortrait; // zoom applies right away
-        restartNote.setText(changed ? "Orientation changes apply after a restart. Tap Restart now, then open the app again." : "");
+        boolean changed = Prefs.portrait(this) != startedPortrait || Prefs.plus(this) != startedPlus; // zoom applies right away
+        restartNote.setText(changed ? "Orientation and Plus changes apply after a restart. Tap Restart now, then open the app again." : "");
         restartNote.setVisibility(changed ? View.VISIBLE : View.GONE);
         ((View) restartNote.getTag()).setVisibility(changed ? View.VISIBLE : View.GONE);
     }

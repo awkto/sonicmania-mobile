@@ -45,18 +45,26 @@ public final class Prefs {
     public static int zoom(Context c) { return get(c).getInt("zoom", 0); }
     public static int zoomLines(int zoom) { return zoom == 1 ? 288 : zoom == 2 ? 352 : 240; }
 
-    /** Write Video:pixHeight for the chosen zoom into Settings.ini before the engine reads it. */
+    /** Plus content (Encore Mode, Mighty & Ray). Read by the engine at start-up. */
+    public static boolean plus(Context c) { return get(c).getBoolean("plus", true); }
+
+    /** Write the start-up settings (zoom, Plus) into Settings.ini before the engine reads it. */
     public static void applyZoom(Context c) {
+        setIni(c, "Video", "pixHeight", String.valueOf(zoomLines(zoom(c))));
+        setIni(c, "Game", "plusContent", plus(c) ? "y" : "n");
+    }
+
+    private static void setIni(Context c, String section, String key, String value) {
         File ini = new File(gameDir(c), "Settings.ini");
-        String line = "pixHeight=" + zoomLines(zoom(c));
+        String line = key + "=" + value;
         try {
             String s = ini.isFile() ? new String(java.nio.file.Files.readAllBytes(ini.toPath()), "UTF-8") : "";
-            if (s.matches("(?s).*(^|\n)pixHeight=[^\n]*.*"))
-                s = s.replaceAll("(^|\n)pixHeight=[^\n]*", "$1" + line);
-            else if (s.contains("[Video]"))
-                s = s.replaceFirst("\\[Video\\][^\n]*\n?", "[Video]\n" + line + "\n");
+            if (s.matches("(?s).*(^|\n)" + key + "=[^\n]*.*"))
+                s = s.replaceAll("(^|\n)" + key + "=[^\n]*", "$1" + line);
+            else if (s.contains("[" + section + "]"))
+                s = s.replaceFirst("\\[" + section + "\\][^\n]*\n?", "[" + section + "]\n" + line + "\n");
             else
-                s = s + (s.isEmpty() || s.endsWith("\n") ? "" : "\n") + "[Video]\n" + line + "\n";
+                s = s + (s.isEmpty() || s.endsWith("\n") ? "" : "\n") + "[" + section + "]\n" + line + "\n";
             java.nio.file.Files.write(ini.toPath(), s.getBytes("UTF-8"));
         } catch (Exception e) {
             e.printStackTrace();

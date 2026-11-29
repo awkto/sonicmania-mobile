@@ -322,6 +322,12 @@ void RSDK::LoadSettingsINI()
         customSettings.enableControllerDebugging = iniparser_getboolean(ini, "Game:enableControllerDebugging", false);
         customSettings.disableFocusPause         = iniparser_getboolean(ini, "Game:disableFocusPause", false);
         engine.fastForwardSpeed                  = iniparser_getint(ini, "Game:fastForwardSpeed", 8);
+#if RETRO_REV02
+        // sonicmania-mobile: Plus content switch (Encore Mode, Mighty & Ray). Applies at start-up.
+        // Default on; builds made with RETRO_DISABLE_PLUS default it off (the setting can still turn it on).
+        if (SKU::userCore)
+            SKU::userCore->values[0] = iniparser_getboolean(ini, "Game:plusContent", !RSDK_AUTOBUILD);
+#endif
 
 #if RETRO_REV0U
         customSettings.forceScripts = iniparser_getboolean(ini, "Game:txtScripts", false);

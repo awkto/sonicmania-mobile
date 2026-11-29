@@ -138,6 +138,11 @@ function writeSettings() {
     const re = new RegExp(`^${k}=.*$`, 'm');
     ini = re.test(ini) ? ini.replace(re, `${k}=${v}`) : ini.replace('[Video]\n', `[Video]\n${k}=${v}\n`);
   }
+  // Plus content (Encore Mode, Mighty & Ray): read by the engine at start-up
+  const plus = `plusContent=${store.get('plus', '1') === '1' ? 'y' : 'n'}`;
+  if (/^plusContent=.*$/m.test(ini)) ini = ini.replace(/^plusContent=.*$/m, plus);
+  else if (/\[Game\]\n/.test(ini)) ini = ini.replace('[Game]\n', `[Game]\n${plus}\n`);
+  else ini = `[Game]\n${plus}\n\n` + ini;
   FS.writeFile(path, ini);
 }
 
@@ -282,6 +287,7 @@ function openSettings() {
   $('set-zoom').value = String(zoom);
   $('set-haptics').checked = store.get('haptics', '1') === '1';
   $('set-loose').checked = store.get('loose', '0') === '1';
+  $('set-plus').checked = store.get('plus', '1') === '1';
   $('set-ff').value = store.get('ffSpeed', '3');
   if (window.syncSegs) syncSegs();
   $('settings').classList.remove('hidden');
@@ -295,6 +301,7 @@ $('set-haptics').addEventListener('change', (e) => {
   store.set('haptics', e.target.checked ? '1' : '0');
   if (controls) controls.haptics = e.target.checked;
 });
+$('set-plus').addEventListener('change', (e) => reloadWith('plus', e.target.checked ? '1' : '0')); // engine reads it at start-up
 $('set-loose').addEventListener('change', (e) => {
   store.set('loose', e.target.checked ? '1' : '0');
   if (started && Module._web_set_loose_camera) Module._web_set_loose_camera(e.target.checked ? 1 : 0);
