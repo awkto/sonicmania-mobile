@@ -150,6 +150,7 @@ public class RSDK extends GameActivity {
 
             touchControls = new TouchControlsView(this, false, openSettings);
             touchControls.setOpenMap(this::openMap);
+            touchControls.setZoom(Prefs.zoom(this), this::cycleZoom);
             root.addView(touchControls, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
             this.setContentView(root);
@@ -161,6 +162,7 @@ public class RSDK extends GameActivity {
             frameLayout.addView(loadingIcon);
             touchControls = new TouchControlsView(this, true, openSettings);
             touchControls.setOpenMap(this::openMap);
+            touchControls.setZoom(Prefs.zoom(this), this::cycleZoom);
             frameLayout.addView(touchControls);
             this.setContentView(frameLayout);
             frameLayout.requestFocus();
@@ -189,6 +191,8 @@ public class RSDK extends GameActivity {
         hideSystemUI();
         if (touchControls != null)
             touchControls.reloadPrefs();
+        if (touchControls != null)
+            touchControls.setZoom(Prefs.zoom(this), this::cycleZoom);
         try {
             nativeSetZoom(Prefs.zoomLines(Prefs.zoom(this))); // zoom changed in settings -> apply now
             nativeSetLooseCamera(Prefs.looseCamera(this) ? 1 : 0);
@@ -263,6 +267,15 @@ public class RSDK extends GameActivity {
     public static native void nativeOnTouch(int fingerID, int action, float x, float y);
     public static native void nativeSetTouchPad(int mask);
     public static native void nativeSetGameSpeed(int speed);
+    /** zoom button on the touch controls: next level, applied live and saved */
+    private void cycleZoom() {
+        int z = (Prefs.zoom(this) + 1) % 3;
+        Prefs.get(this).edit().putInt("zoom", z).apply();
+        try { nativeSetZoom(Prefs.zoomLines(z)); } catch (UnsatisfiedLinkError ignored) {}
+        Prefs.applyZoom(this);
+        if (touchControls != null) touchControls.setZoom(z, this::cycleZoom);
+    }
+
     public static native void nativeSetZoom(int lines);
     public static native void nativeSetLooseCamera(int on);
     public static native boolean nativeMapPause(boolean pause);

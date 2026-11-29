@@ -42,6 +42,8 @@ if (isTouch) {
     controls.haptics = store.get('haptics', '1') === '1';
     controls.ffSpeed = Number(store.get('ffSpeed', '3'));
     controls.onSpeed = setSpeed;
+    controls.zoomLevel = zoom;
+    controls.onZoom = () => setZoom((zoom + 1) % 3);
     controls.onMap = () => { if (window.LiveMap && !LiveMap.busy) (LiveMap.open ? LiveMap.hide() : LiveMap.show()); };
     setInterval(() => { // map button only lit in real levels
       const on = !!(started && Module._web_map_available && Module._web_map_available());
@@ -376,6 +378,7 @@ function setZoom(z) {
   updVer();
   saveView();
   if (started && Module._web_set_zoom) Module._web_set_zoom([240, 288, 352][zoom] || 240);
+  if (controls) { controls.zoomLevel = zoom; controls.draw(); }
   if (started) toast(['Zoom: default', 'Zoom 1', 'Zoom 2'][zoom]);
 }
 function setRatio(r) {

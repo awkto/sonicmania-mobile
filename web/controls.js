@@ -8,7 +8,8 @@ const PAD = { UP: 1, DOWN: 2, LEFT: 4, RIGHT: 8, A: 16, B: 32, X: 64, Y: 128, ST
 const GEAR = 1 << 30; // UI-only, opens settings, never sent to the engine
 const FF = 1 << 29;   // UI-only, fast-forward while held
 const MAPB = 1 << 28; // UI-only, opens the level map
-const UI_BITS = GEAR | FF | MAPB;
+const ZOOMB = 1 << 27; // UI-only, cycles the zoom level
+const UI_BITS = GEAR | FF | MAPB | ZOOMB;
 
 class TouchControls {
   constructor(canvas, layout, overlay, onMask, onSettings) {
@@ -64,6 +65,9 @@ class TouchControls {
     this.mapX = this.f('map', 'x', 0.19) * w;
     this.mapY = this.f('map', 'y', 0.08) * h;
     this.mapR = this.f('map', 'r', 0.045) * u;
+    this.zoomX = this.f('zoom', 'x', 0.07) * w;
+    this.zoomY = this.f('zoom', 'y', 0.2) * h;
+    this.zoomR = this.f('zoom', 'r', 0.045) * u;
     this.ffX = this.f('ff', 'x', 0.93) * w;
     this.ffY = this.f('ff', 'y', 0.08) * h;
     this.ffR = this.f('ff', 'r', 0.045) * u;
@@ -108,6 +112,7 @@ class TouchControls {
     if (Math.hypot(x - this.gearX, y - this.gearY) < this.gearR * 1.6) return { ctrl: 'none', mask: GEAR };
     if (Math.hypot(x - this.ffX, y - this.ffY) < this.ffR * 1.6) return { ctrl: 'none', mask: FF };
     if (Math.hypot(x - this.mapX, y - this.mapY) < this.mapR * 1.6) return { ctrl: 'none', mask: MAPB };
+    if (this.onZoom && Math.hypot(x - this.zoomX, y - this.zoomY) < this.zoomR * 1.6) return { ctrl: 'none', mask: ZOOMB };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
     if (this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
@@ -135,6 +140,7 @@ class TouchControls {
       this.pointers.delete(e.pointerId);
       if (p && p.mask === GEAR && e.type === 'pointerup' && this.onSettings) this.onSettings();
       if (p && p.mask === MAPB && e.type === 'pointerup' && this.mapEnabled && this.onMap) this.onMap();
+      if (p && p.mask === ZOOMB && e.type === 'pointerup' && this.onZoom) this.onZoom();
     }
     let m = 0;
     for (const p of this.pointers.values()) m |= p.mask;
@@ -227,6 +233,24 @@ class TouchControls {
     g.moveTo(this.mapX + q * 0.33, this.mapY - q * 0.7); g.lineTo(this.mapX + q * 0.33, this.mapY + q);
     g.stroke();
     g.restore();
+
+    // zoom: magnifier with a minus; the level (0-2) as dots under it
+    if (this.onZoom) {
+      const zl = this.zoomLevel || 0, zx = this.zoomX, zy = this.zoomY, zr = this.zoomR;
+      g.fillStyle = this.col(m & ZOOMB || zl ? lit : base, 1);
+      g.beginPath(); g.arc(zx, zy, zr, 0, Math.PI * 2); g.fill();
+      const lr = zr * 0.34, lx = zx - zr * 0.1, ly = zy - zr * 0.1;
+      g.strokeStyle = this.col(zl ? [255, 255, 255] : edge, 0.95); g.lineWidth = Math.max(2, zr * 0.13); g.lineCap = 'round';
+      g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.stroke();
+      const d = lr * 0.72;
+      g.beginPath(); g.moveTo(lx + d, ly + d); g.lineTo(lx + d + zr * 0.3, ly + d + zr * 0.3); g.stroke();
+      g.beginPath(); g.moveTo(lx - lr * 0.5, ly); g.lineTo(lx + lr * 0.5, ly); g.stroke();
+      const dr = zr * 0.11, dy = zy + zr + dr * 2.2;
+      for (let i = 0; i < 2; i++) {
+        g.fillStyle = i < zl ? this.col(lit, 1) : this.col(edge, 0.5);
+        g.beginPath(); g.arc(zx + (i - 0.5) * dr * 3, dy, dr, 0, Math.PI * 2); g.fill();
+      }
+    }
 
     // fast-forward toggle
     const ffLit = this.ffOn || (m & FF);

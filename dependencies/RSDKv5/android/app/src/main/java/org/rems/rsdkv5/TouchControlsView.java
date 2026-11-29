@@ -38,7 +38,18 @@ public class TouchControlsView extends View {
     private static final int GEAR = 1 << 30; // UI-only pseudo button, never sent to the engine
     private static final int FF = 1 << 29;   // UI-only: fast-forward while held
     private static final int MAPBTN = 1 << 28; // UI-only: opens the level map overlay
-    private static final int UI_BITS = GEAR | FF | MAPBTN;
+    private static final int ZOOMBTN = 1 << 27; // UI-only: cycles the zoom level
+    private static final int UI_BITS = GEAR | FF | MAPBTN | ZOOMBTN;
+    private float zoomX, zoomY, zoomR;
+    private int zoomLevel = 0;
+    private Runnable cycleZoom;
+
+    /** zoom button under the settings gear: shows the level (0-2 dots), a tap cycles it */
+    public void setZoom(int level, Runnable cycle) {
+        zoomLevel = level;
+        cycleZoom = cycle;
+        invalidate();
+    }
     private float mapX, mapY, mapR;
     private Runnable openMap;
 
@@ -124,6 +135,9 @@ public class TouchControlsView extends View {
         mapX = f("map", "x", 0.19f) * w;
         mapY = f("map", "y", 0.08f) * h;
         mapR = f("map", "r", 0.045f) * u;
+        zoomX = f("zoom", "x", overlay ? 0.145f : 0.07f) * w;
+        zoomY = f("zoom", "y", overlay ? 0.08f : 0.2f) * h;
+        zoomR = f("zoom", "r", 0.045f) * u;
         stroke.setStrokeWidth(u * 0.006f);
     }
 
@@ -196,6 +210,8 @@ public class TouchControlsView extends View {
             return new int[] { CTRL_NONE, FF };
         if (Math.hypot(x - mapX, y - mapY) < mapR * 1.6f)
             return new int[] { CTRL_NONE, mapEnabled ? MAPBTN : 0 };
+        if (cycleZoom != null && Math.hypot(x - zoomX, y - zoomY) < zoomR * 1.6f)
+            return new int[] { CTRL_NONE, ZOOMBTN };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
             return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
@@ -239,6 +255,8 @@ public class TouchControlsView extends View {
                     openSettings.run();
                 if (p != null && p[1] == MAPBTN && openMap != null && mapEnabled)
                     openMap.run();
+                if (p != null && p[1] == ZOOMBTN && cycleZoom != null)
+                    cycleZoom.run();
 
                 break;
             }
@@ -327,6 +345,7 @@ public class TouchControlsView extends View {
         drawGear(c, (mask & GEAR) != 0, base, lit, edge);
         drawFF(c, ffOn || (mask & FF) != 0, base, lit, edge);
         drawMapBtn(c, (mask & MAPBTN) != 0, base, lit, edge);
+        if (cycleZoom != null) drawZoom(c, (mask & ZOOMBTN) != 0, base, lit, edge);
 
         // start / select pills
         drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
@@ -346,6 +365,26 @@ public class TouchControlsView extends View {
         c.drawCircle(gearX, gearY, rOut * 0.95f, fill);
         fill.setColor(col(on ? lit : base, 1f));
         c.drawCircle(gearX, gearY, rIn * 0.7f, fill);
+    }
+
+    /** round button with a magnifier and a minus (zoom out); the level is shown as 0-2 dots under it */
+    private void drawZoom(Canvas c, boolean on, int base, int lit, int edge) {
+        fill.setColor(col(on || zoomLevel > 0 ? lit : base, 1f));
+        c.drawCircle(zoomX, zoomY, zoomR, fill);
+        float lr = zoomR * 0.34f, lx = zoomX - zoomR * 0.1f, ly = zoomY - zoomR * 0.1f;
+        float oldW = stroke.getStrokeWidth();
+        stroke.setStrokeWidth(Math.max(2f, zoomR * 0.13f));
+        stroke.setColor(col(zoomLevel > 0 ? Color.WHITE : edge, 0.95f));
+        c.drawCircle(lx, ly, lr, stroke);
+        float d = lr * 0.72f;
+        c.drawLine(lx + d, ly + d, lx + d + zoomR * 0.3f, ly + d + zoomR * 0.3f, stroke);
+        c.drawLine(lx - lr * 0.5f, ly, lx + lr * 0.5f, ly, stroke);
+        stroke.setStrokeWidth(oldW);
+        float dr = zoomR * 0.11f, dy = zoomY + zoomR + dr * 2.2f;
+        for (int i = 0; i < 2; i++) {
+            fill.setColor(i < zoomLevel ? col(lit, 1f) : col(edge, 0.5f));
+            c.drawCircle(zoomX + (i - 0.5f) * dr * 3f, dy, dr, fill);
+        }
     }
 
     /** simple folded-map icon */

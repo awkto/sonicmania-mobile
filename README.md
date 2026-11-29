@@ -35,7 +35,7 @@ It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the R
   - `Z`: cycle zoom
   - `W`: switch 4:3 / 16:9
   - `M`: level map
-- Touch layout at `/mobile/` (phones are sent there automatically).
+- Touch layout at `/mobile/` (phones are sent there automatically), with buttons for settings, the level map, zoom (tap to cycle 3 levels) and fast-forward.
 - A **map viewer** (`map.html`) for every act: tile layers, objects drawn by the game's own code, object filters and search.
 - A GitHub Pages build of this repo, where you pick your own `Data.rsdk`: <https://awkto.github.io/sonicmania-mobile/>.
 
