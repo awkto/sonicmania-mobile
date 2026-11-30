@@ -57,7 +57,7 @@ class TouchControls {
       const hw = (this.f(name, 'w', 0.15) * u) / 2, hh = (this.f(name, 'h', 0.05) * u) / 2;
       return { l: cx - hw, t: cy - hh, r: cx + hw, b: cy + hh };
     };
-    this.selectRect = rect('select');
+    this.selectRect = this.cfg.select ? rect('select') : null; // (not in the layout: no SELECT button)
     this.startRect = rect('start');
     this.gearX = this.f('settings', 'x', 0.07) * w;
     this.gearY = this.f('settings', 'y', 0.08) * h;
@@ -115,7 +115,7 @@ class TouchControls {
     if (this.onZoom && Math.hypot(x - this.zoomX, y - this.zoomY) < this.zoomR * 1.6) return { ctrl: 'none', mask: ZOOMB };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
-    if (this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
+    if (this.selectRect && this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
     if (Math.hypot(x - this.abxyX, y - this.abxyY) < this.spread + this.btnR * 1.6) return { ctrl: 'buttons', mask: this.buttonsMask(x, y) };
     if (!this.overlay && x < this.c.width / 2) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (!this.overlay) return { ctrl: 'buttons', mask: PAD.A };
@@ -268,7 +268,7 @@ class TouchControls {
       g.fillText(`${this.ffSpeed}x`, this.ffX, this.ffY + this.ffR * 1.55);
     }
 
-    this.pill(this.selectRect, 'SELECT', m & PAD.SELECT, base, lit, edge);
+    if (this.selectRect) this.pill(this.selectRect, 'SELECT', m & PAD.SELECT, base, lit, edge);
     this.pill(this.startRect, 'START', m & PAD.START, base, lit, edge);
   }
 

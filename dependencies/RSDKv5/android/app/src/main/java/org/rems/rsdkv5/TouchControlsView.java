@@ -75,6 +75,7 @@ public class TouchControlsView extends View {
     private float dpadX, dpadY, dpadR, dpadDead;
     private float abxyX, abxyY, abxySpread, btnR;
     private final RectF startRect = new RectF(), selectRect = new RectF();
+    private boolean hasSelect; // SELECT only when the layout lists it
     private float opacity = 1f;
 
     // per pointer: which control captured it and what it currently presses
@@ -123,6 +124,7 @@ public class TouchControlsView extends View {
         abxyY = f("abxy", "y", 0.6f) * h;
         abxySpread = f("abxy", "spread", 0.115f) * u;
         btnR = f("abxy", "r", 0.075f) * u;
+        hasSelect = cfg.has("select");
         setRect(selectRect, "select", w, h, u);
         setRect(startRect, "start", w, h, u);
         opacity = overlay ? Prefs.overlayOpacity(getContext()) / 100f : (float) cfg.optDouble("opacity", 1.0);
@@ -215,7 +217,7 @@ public class TouchControlsView extends View {
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
             return new int[] { CTRL_DPAD, dpadMask(x, y) };
         if (inRect(startRect, x, y)) return new int[] { CTRL_NONE, START };
-        if (inRect(selectRect, x, y)) return new int[] { CTRL_NONE, SELECT };
+        if (hasSelect && inRect(selectRect, x, y)) return new int[] { CTRL_NONE, SELECT };
         if (Math.hypot(x - abxyX, y - abxyY) < abxySpread + btnR * 1.6f)
             return new int[] { CTRL_BUTTONS, buttonsMask(x, y) };
         // loose fallback: left half steers, right half jumps
@@ -348,7 +350,7 @@ public class TouchControlsView extends View {
         if (cycleZoom != null) drawZoom(c, (mask & ZOOMBTN) != 0, base, lit, edge);
 
         // start / select pills
-        drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
+        if (hasSelect) drawPill(c, selectRect, "SELECT", (mask & SELECT) != 0, base, lit, edge);
         drawPill(c, startRect, "START", (mask & START) != 0, base, lit, edge);
     }
 
