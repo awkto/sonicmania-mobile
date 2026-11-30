@@ -758,7 +758,17 @@ void MobileMenu_SaveSlotTouch(void *entity)
 
     int32 rx = MM_CARD_W / 2 - 68; // right column centre
     int32 px = -MM_CARD_W / 2 + 48; // picture centre
-    if (slot->touchPosCount >= 3) {
+    if (slot->touchPosCount >= 3 && slot->touchPosCallbacks[1] == UISaveSlot_NextCharacter) {
+        // the whole character column cycles the character (the smallest touched area wins over the card,
+        // so the rest of the card still starts the game); the "previous" area is switched off
+        slot->touchPosSizeM[1].x   = TO_FIXED(MM_CARD_W / 2 + 8);
+        slot->touchPosSizeM[1].y   = TO_FIXED(h - 4);
+        slot->touchPosOffsetM[1].x = TO_FIXED(MM_CARD_W / 4 - 4);
+        slot->touchPosOffsetM[1].y = 0;
+        slot->touchPosSizeM[2].x   = 0;
+        slot->touchPosSizeM[2].y   = 0;
+    }
+    else if (slot->touchPosCount >= 3) {
         bool32 zone = slot->touchPosCallbacks[1] == UISaveSlot_NextZone;
         int32 x     = zone ? px : rx;
         int32 dy    = slot->type == UISAVESLOT_NOSAVE ? 18 : 26;
