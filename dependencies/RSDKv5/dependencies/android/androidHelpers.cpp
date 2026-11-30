@@ -188,6 +188,11 @@ JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint action, jf
     bool32 down = (action == AMOTION_EVENT_ACTION_DOWN) || (action == AMOTION_EVENT_ACTION_MOVE) || (action == AMOTION_EVENT_ACTION_POINTER_DOWN);
 
     if (down) {
+        // sonicmania-mobile: x/y are relative to the surface; map them onto the picture (letterboxed when its shape differs)
+        if (videoSettings.viewportW > 0 && videoSettings.viewportH > 0 && RenderDevice::displayWidth[0] > 0) {
+            x = (x * RenderDevice::displayWidth[0] - videoSettings.viewportX) * videoSettings.viewportW;
+            y = (y * RenderDevice::displayHeight[0] - videoSettings.viewportY) * videoSettings.viewportH;
+        }
         touchInfo.x[finger]    = x;
         touchInfo.y[finger]    = y;
         touchInfo.down[finger] = true;
@@ -277,6 +282,9 @@ JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK) { return web_map_a
 // sonicmania-mobile: zoom changes apply right away (next engine frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZoom(lines); }
 JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on) { RSDK::SM_SetLooseCamera(on); }
+// sonicmania-mobile: portrait touch menus (w = 0: off); the activity polls nativeMenuActive to switch its layout
+JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h) { RSDK::SM_SetMenuScreen(w, h, 0, 0); }
+JNIEXPORT jboolean JNICALL jnifuncN(nativeMenuActive, RSDK) { return RSDK::smMenuActive ? JNI_TRUE : JNI_FALSE; }
 
 // sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }

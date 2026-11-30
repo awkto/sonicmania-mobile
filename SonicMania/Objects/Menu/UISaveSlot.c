@@ -14,6 +14,7 @@ void UISaveSlot_Update(void)
     RSDK_THIS(UISaveSlot);
 
     UISaveSlot_SetupButtonElements();
+    MobileMenu_SaveSlotTouch(self); // sonicmania-mobile: wide card in portrait
 
     if (self->textFrames != UIWidgets->textFrames) {
         UISaveSlot_SetupAnimators();
@@ -105,6 +106,8 @@ void UISaveSlot_StaticUpdate(void) {}
 void UISaveSlot_Draw(void)
 {
     RSDK_THIS(UISaveSlot);
+    if (MobileMenu_DrawSaveSlot(self)) // sonicmania-mobile: wide card in portrait
+        return;
 
     Vector2 drawPos;
     if (self->type == UISAVESLOT_REGULAR) {

@@ -38,6 +38,8 @@ public final class Prefs {
     public static boolean haptics(Context c) { return get(c).getBoolean("haptics", true); }
     /** Camera follows the player less tightly up and down (more so when zoomed out). */
     public static boolean looseCamera(Context c) { return get(c).getBoolean("looseCamera", false); }
+    /** the original gamepad-style menus instead of the portrait touch menus (applies at the next start) */
+    public static boolean classicMenus(Context c) { return get(c).getBoolean("classicMenus", false); }
     public static int overlayOpacity(Context c) { return get(c).getInt("overlayOpacity", 45); }
     public static int ffSpeed(Context c) { return get(c).getInt("ffSpeed", 3); }
     public static boolean fullscreen(Context c) { return get(c).getBoolean("fullscreen", true); }

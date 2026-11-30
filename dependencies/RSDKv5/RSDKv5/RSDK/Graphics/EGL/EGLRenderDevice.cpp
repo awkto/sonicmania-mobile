@@ -99,6 +99,31 @@ uint32 *RenderDevice::videoBuffer;
 
 bool32 RenderDevice::isInitialized = false;
 
+// sonicmania-mobile: place the picture for the current screen size. The start-up shape keeps the original
+// viewport (which stretches near-matching shapes); another shape (the portrait menu) is letterboxed to fit.
+static float2 smViewportBase;
+static float smViewportAspect = 0;
+void RSDK::SM_UpdateViewport()
+{
+    // (also runs inside InitGraphicsAPI, before isInitialized is set; needs only a current context)
+    if (RenderDevice::displayWidth[0] <= 0 || RenderDevice::displayHeight[0] <= 0 || RenderDevice::pixelSize.x <= 0 || RenderDevice::pixelSize.y <= 0)
+        return;
+    float dw = (float)RenderDevice::displayWidth[0], dh = (float)RenderDevice::displayHeight[0];
+    float aspect = RenderDevice::pixelSize.x / RenderDevice::pixelSize.y;
+    float vw = smViewportBase.x, vh = smViewportBase.y;
+    if (aspect < smViewportAspect - 0.01f || aspect > smViewportAspect + 0.01f || vw <= 0 || vh <= 0) {
+        float scale = MIN(dw / RenderDevice::pixelSize.x, dh / RenderDevice::pixelSize.y);
+        vw          = RenderDevice::pixelSize.x * scale;
+        vh          = RenderDevice::pixelSize.y * scale;
+    }
+    float vx = (dw - vw) * 0.5f, vy = (dh - vh) * 0.5f;
+    glViewport((GLint)vx, (GLint)vy, (GLsizei)vw, (GLsizei)vh);
+    videoSettings.viewportX = vx;
+    videoSettings.viewportY = vy;
+    videoSettings.viewportW = 1.0f / vw;
+    videoSettings.viewportH = 1.0f / vh;
+}
+
 bool RenderDevice::Init()
 {
     display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -389,7 +414,7 @@ bool RenderDevice::InitGraphicsAPI()
     }
 
 #if !RETRO_USE_ORIGINAL_CODE
-    if (false) { // sonicmania-mobile: zoom can change at runtime, keep room for 480 lines
+    if (false) { // sonicmania-mobile: zoom and portrait menus change the size at runtime, keep room for SCREEN_LINES_MAX lines
 #else
     if (maxPixHeight <= 256) {
 #endif
@@ -398,7 +423,7 @@ bool RenderDevice::InitGraphicsAPI()
     }
     else {
         textureSize.x = 1024.0;
-        textureSize.y = 512.0;
+        textureSize.y = SCREEN_LINES_MAX > 512 ? 1024.0 : 512.0;
     }
 
     glViewport(viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y);
@@ -434,12 +459,14 @@ bool RenderDevice::InitGraphicsAPI()
 
     lastShaderID = -1;
     InitVertexBuffer();
-    SM_ApplySceneZoom(); // sonicmania-mobile: surface re-created in a menu -> back to 240 lines there
     engine.inFocus          = 1;
     videoSettings.viewportX = viewportPos.x;
     videoSettings.viewportY = viewportPos.y;
     videoSettings.viewportW = 1.0 / viewSize.x;
     videoSettings.viewportH = 1.0 / viewSize.y;
+    smViewportBase          = viewSize; // sonicmania-mobile: size of the picture for the start-up screen shape
+    smViewportAspect        = pixAspect;
+    SM_ApplySceneZoom(); // sonicmania-mobile: surface re-created in a menu -> menu size (240 lines or the portrait menu)
 
     // PrintLog(PRINT_NORMAL, "%d %d %f %f %d %d %d %d %f %f", displayWidth[0], displayHeight[0], pixelSize.x, pixelSize.y, viewportPos.x,
     // viewportPos.y,

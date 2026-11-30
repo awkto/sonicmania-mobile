@@ -39,6 +39,9 @@
   body.landscape #canvas, body.desktop #canvas { object-fit: contain; }
   body.landscape #controls { position: absolute; inset: 0; }
   body.desktop #controls { display: none; }
+  /* portrait touch menus: the menu scene runs full screen, no touch panel (taps go to the game) */
+  body.menu #screen { flex: 1; aspect-ratio: auto; }
+  body.menu #controls { display: none; }
   body.desktop { touch-action: auto; }
 
   #gear { display: none; position: fixed; top: 14px; right: 14px; z-index: 6; width: 40px; height: 40px; border-radius: 12px;
@@ -196,6 +199,7 @@
       <label class="opt switch">Plus content <span class="hint">Encore Mode, Mighty &amp; Ray · needs Sonic Mania Plus · reloads</span><input type="checkbox" id="set-plus"></label>
       <label class="opt switch">Loose camera <span class="hint">screen moves less up and down</span><input type="checkbox" id="set-loose"></label>
       <label class="opt switch only-touch">Vibrate on press<input type="checkbox" id="set-haptics"></label>
+      <label class="opt switch only-touch">Classic menus <span class="hint">reloads</span><input type="checkbox" id="set-classic"></label>
     </div>
 
     <div class="group"><h2>Game data</h2>

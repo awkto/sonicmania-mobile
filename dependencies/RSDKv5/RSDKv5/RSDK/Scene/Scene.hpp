@@ -181,6 +181,15 @@ void SM_PollZoom();
 void SM_SetAspect(int32 baseW);
 void SM_SetLooseCamera(int32 on);
 extern int32 smLooseCamera;
+// sonicmania-mobile: portrait touch menus. The shell sets a portrait screen size (and, on SDL2, the window
+// size that fills the display); the menu scene then runs full screen at that size. smMenuActive says
+// whether it is in use right now, so the shell can hide the touch panel and stretch the game view.
+void SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH);
+void SM_SetGameWindow(int32 winW, int32 winH);
+extern int32 smMenuActive;
+#if RETRO_RENDERDEVICE_SDL2 || RETRO_RENDERDEVICE_EGL
+void SM_UpdateViewport(); // SDL2RenderDevice.cpp / EGLRenderDevice.cpp: picture rectangle after a size change
+#endif
 // sonicmania-mobile: desktop (Windows/Linux) hotkeys, same as the web build: Z zoom, W aspect, L loose camera,
 // Tab/F held = fast-forward. Saved in Settings.ini [Video] zoom / wide / looseCamera.
 #if !defined(__EMSCRIPTEN__) && (RETRO_PLATFORM == RETRO_WIN || RETRO_PLATFORM == RETRO_LINUX)

@@ -44,8 +44,41 @@ int32 RSDK::smLooseCamera = 0; // read by the game camera through GetVideoSettin
 void RSDK::SM_SetLooseCamera(int32 on) { smLooseCamera = on ? 1 : 0; }
 static volatile int32 smAspectPending = 0; // new screen width at 240 lines (aspect change)
 void RSDK::SM_SetAspect(int32 baseW) { smAspectPending = (baseW + 3) & ~3; }
+static volatile int32 smMenuPending = 0; // set when SM_SetMenuScreen changed the values below
+static int32 smMenuW = 0, smMenuH = 0;    // portrait menu screen (0 = menus keep the game size)
+static int32 smMenuWinW = 0, smMenuWinH = 0, smGameWinW = 0, smGameWinH = 0;
+int32 RSDK::smMenuActive = 0;
+void RSDK::SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH)
+{
+    w &= ~3;
+    h &= ~15;
+    if (w > 0 && (w < 160 || h < SCREEN_YSIZE)) w = 0; // too small to be useful: off
+    if (h > SCREEN_LINES_MAX) h = SCREEN_LINES_MAX;
+    if (w * h > SCREEN_XMAX * SCREEN_YMAX) w = 0; // must fit the frame buffer
+    smMenuW    = w > 0 ? w : 0;
+    smMenuH    = w > 0 ? h : 0;
+    smMenuWinW = winW;
+    smMenuWinH = winH;
+    smMenuPending = 1;
+}
+// SDL2: the window (canvas) size for levels; while the portrait menu is up it is kept for later
+void RSDK::SM_SetGameWindow(int32 winW, int32 winH)
+{
+    smGameWinW = winW;
+    smGameWinH = winH;
+#if RETRO_RENDERDEVICE_SDL2
+    if (!smMenuActive) {
+        SDL_SetWindowSize(RenderDevice::window, winW, winH);
+        SM_UpdateViewport();
+    }
+#endif
+}
 void RSDK::SM_PollZoom()
 {
+    if (smMenuPending) {
+        smMenuPending = 0;
+        SM_ApplySceneZoom();
+    }
     int32 baseW = smAspectPending;
     if (baseW) {
         smAspectPending = 0;
@@ -79,6 +112,25 @@ void RSDK::SM_ApplySceneZoom()
     int32 h         = level ? smZoomLines : SCREEN_YSIZE;
     int32 w         = ((smBaseW * h / SCREEN_YSIZE) + 3) & ~3;
     if (w > SCREEN_XMAX) w = SCREEN_XMAX;
+
+    // portrait touch menus: the main menu scene runs full screen at the shell's portrait size
+    bool32 menu = smMenuW && sceneInfo.listData && !strcmp(sceneInfo.listData[sceneInfo.listPos].folder, "Menu");
+    if (menu) {
+        w = smMenuW;
+        h = smMenuH;
+    }
+#if RETRO_RENDERDEVICE_SDL2
+    if (menu != (bool32)smMenuActive || menu) {
+        if (menu && !smMenuActive && !smGameWinW)
+            SDL_GetWindowSize(RenderDevice::window, &smGameWinW, &smGameWinH);
+        if (menu)
+            SDL_SetWindowSize(RenderDevice::window, smMenuWinW, smMenuWinH);
+        else if (smGameWinW)
+            SDL_SetWindowSize(RenderDevice::window, smGameWinW, smGameWinH);
+        SM_UpdateViewport();
+    }
+#endif
+    smMenuActive = menu;
     if (screens[0].size.y == h && screens[0].size.x == w)
         return;
 
@@ -89,8 +141,12 @@ void RSDK::SM_ApplySceneZoom()
     videoSettings.pixWidth  = w; // SDL2 vertex setup reads these (EGL keeps the configured size for re-init)
     videoSettings.pixHeight = h;
     SDL_RenderSetLogicalSize(RenderDevice::renderer, w, h);
+    SM_UpdateViewport();
 #endif
     RenderDevice::InitVertexBuffer();
+#if RETRO_RENDERDEVICE_EGL
+    SM_UpdateViewport(); // the portrait menu screen has its own shape
+#endif
 }
 
 void RSDK::LoadSceneFolder()

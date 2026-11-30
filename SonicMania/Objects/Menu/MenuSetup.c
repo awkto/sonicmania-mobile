@@ -36,6 +36,7 @@ void MenuSetup_LateUpdate(void) {}
 
 void MenuSetup_StaticUpdate(void)
 {
+    MobileMenu_Update(); // sonicmania-mobile: portrait menus (drag scrolling)
 #if MANIA_USE_PLUS
     if (!MenuSetup->initializedAPI) {
         MenuSetup->fxFade->speedOut = 0;
@@ -69,6 +70,7 @@ void MenuSetup_StaticUpdate(void)
 
     if (!MenuSetup->initializedMenu) {
         ManiaModeMenu_Initialize();
+        MobileMenu_Layout(); // sonicmania-mobile: portrait touch layout
         MenuSetup->initializedMenu = true;
     }
 
@@ -116,6 +118,7 @@ void MenuSetup_StaticUpdate(void)
 
     if (!MenuSetup->initializedMenu) {
         MenuSetup_Initialize();
+        MobileMenu_Layout(); // sonicmania-mobile: portrait touch layout
         MenuSetup->initializedMenu = true;
     }
 

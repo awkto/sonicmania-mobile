@@ -1502,6 +1502,7 @@ typedef struct EntityZone EntityZone;
 #include "OOZ/MegaOctus.h"
 #include "Menu/MenuParam.h"
 #include "Menu/MenuSetup.h"
+#include "Menu/MobileMenu.h"
 #include "TMZ/MetalArm.h"
 #include "SSZ/MetalSonic.h"
 #include "OOZ/MeterDroid.h"

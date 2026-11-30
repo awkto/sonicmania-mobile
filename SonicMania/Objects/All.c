@@ -357,6 +357,7 @@
 #include "Menu/ManiaModeMenu.c"
 #include "Menu/MenuParam.c"
 #include "Menu/MenuSetup.c"
+#include "Menu/MobileMenu.c"
 #include "Menu/OptionsMenu.c"
 #include "Menu/ThanksSetup.c"
 #include "Menu/TimeAttackMenu.c"

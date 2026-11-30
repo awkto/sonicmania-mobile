@@ -556,7 +556,7 @@ bool RenderDevice::InitGraphicsAPI()
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
 #if !RETRO_USE_ORIGINAL_CODE
-    if (false) { // sonicmania-mobile: zoom can change at runtime, keep room for 480 lines
+    if (false) { // sonicmania-mobile: zoom and portrait menus change the size at runtime, keep room for SCREEN_LINES_MAX lines
 #else
     if (maxPixHeight <= 256) {
 #endif
@@ -565,7 +565,7 @@ bool RenderDevice::InitGraphicsAPI()
     }
     else {
         textureSize.x = 1024.0;
-        textureSize.y = 512.0;
+        textureSize.y = SCREEN_LINES_MAX > 512 ? 1024.0 : 512.0;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     for (int32 s = 0; s < SCREEN_COUNT; ++s) {
@@ -589,8 +589,27 @@ bool RenderDevice::InitGraphicsAPI()
     videoSettings.viewportY = 0;
     videoSettings.viewportW = 1.0 / viewSize.x;
     videoSettings.viewportH = 1.0 / viewSize.y;
+    SM_UpdateViewport();
 
     return true;
+}
+
+// sonicmania-mobile: where the game picture sits in the window (SDL letterboxes the logical size), so mouse and
+// touch positions map onto the screen correctly after the window or the screen size changes (zoom, portrait menus)
+void RSDK::SM_UpdateViewport()
+{
+    int32 ww = 0, wh = 0;
+    if (!RenderDevice::window)
+        return;
+    SDL_GetWindowSize(RenderDevice::window, &ww, &wh);
+    if (ww <= 0 || wh <= 0 || videoSettings.pixWidth <= 0 || videoSettings.pixHeight <= 0)
+        return;
+    float scale = MIN(ww / (float)videoSettings.pixWidth, wh / (float)videoSettings.pixHeight);
+    float vw = videoSettings.pixWidth * scale, vh = videoSettings.pixHeight * scale;
+    videoSettings.viewportX = (ww - vw) * 0.5f;
+    videoSettings.viewportY = (wh - vh) * 0.5f;
+    videoSettings.viewportW = 1.0f / vw;
+    videoSettings.viewportH = 1.0f / vh;
 }
 
 void RenderDevice::LoadShader(const char *fileName, bool32 linear) { PrintLog(PRINT_NORMAL, "This render device does not support shaders!"); }
@@ -749,6 +768,8 @@ void RenderDevice::ProcessEvent(SDL_Event event)
 
                 case SDL_WINDOWEVENT_CLOSE: isRunning = false; break;
 
+                case SDL_WINDOWEVENT_SIZE_CHANGED: SM_UpdateViewport(); break; // sonicmania-mobile
+
                 case SDL_WINDOWEVENT_FOCUS_GAINED:
 #if RETRO_REV02
                     SKU::userCore->focusState = 0;
@@ -846,8 +867,11 @@ void RenderDevice::ProcessEvent(SDL_Event event)
                 SDL_Finger *finger = SDL_GetTouchFinger(event.tfinger.touchId, i);
                 if (finger) {
                     touchInfo.down[touchInfo.count] = true;
-                    touchInfo.x[touchInfo.count]    = finger->x;
-                    touchInfo.y[touchInfo.count]    = finger->y;
+                    // sonicmania-mobile: finger positions are relative to the window; map them onto the (letterboxed) screen
+                    int32 ww = 0, wh = 0;
+                    SDL_GetWindowSize(window, &ww, &wh);
+                    touchInfo.x[touchInfo.count] = (finger->x * ww - videoSettings.viewportX) * videoSettings.viewportW;
+                    touchInfo.y[touchInfo.count] = (finger->y * wh - videoSettings.viewportY) * videoSettings.viewportH;
                     touchInfo.count++;
                 }
             }

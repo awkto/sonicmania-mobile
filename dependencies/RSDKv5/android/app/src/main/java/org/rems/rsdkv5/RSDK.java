@@ -117,14 +117,15 @@ public class RSDK extends GameActivity {
         super.onCreate(savedInstanceState);
     }
 
-    /** FrameLayout that is always width x (width * 3/4) -- the 4:3 game screen. */
+    /** FrameLayout that is width x (width * 3/4) -- the 4:3 game screen; full height for the portrait menus. */
     static class AspectFrameLayout extends FrameLayout {
+        boolean full;
         AspectFrameLayout(Context ctx) { super(ctx); }
 
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
             int w = View.MeasureSpec.getSize(widthSpec);
-            int h = w * 3 / 4;
+            int h = full ? View.MeasureSpec.getSize(heightSpec) : w * 3 / 4;
             super.onMeasure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         }
@@ -155,6 +156,17 @@ public class RSDK extends GameActivity {
 
             this.setContentView(root);
             root.requestFocus();
+
+            // portrait touch menus: the menu scene runs full screen at 256 x (display shape) with no touch panel
+            gameFrame = game;
+            root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int w = r - l, h = b - t;
+                if (w <= 0 || h <= w || (w == or - ol && h == ob - ot) || Prefs.classicMenus(this))
+                    return; // classic menus: the menu scene keeps the game screen and the touch controls
+                try { nativeSetMenuScreen(MENU_W, Math.min(640, (MENU_W * h / w) / 16 * 16)); } catch (UnsatisfiedLinkError ignored) {}
+            });
+            menuPoll.removeCallbacks(menuPollTask);
+            menuPoll.post(menuPollTask);
         } else {
             FrameLayout frameLayout = new FrameLayout(this);
             frameLayout.setId(this.contentViewId);
@@ -169,6 +181,42 @@ public class RSDK extends GameActivity {
         }
         this.mSurfaceView.getHolder().addCallback(this);
         ViewCompat.setOnApplyWindowInsetsListener(this.mSurfaceView, this);
+    }
+
+    // ---- portrait touch menus: switch the layout when the engine enters / leaves the menu scene
+    private static final int MENU_W = 256;
+    private static final int TOUCHPAD_B = 1 << 5; // TouchPadInputDevice.hpp
+    private AspectFrameLayout gameFrame;
+    private boolean menuMode;
+    private final android.os.Handler menuPoll = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable menuPollTask = new Runnable() {
+        @Override
+        public void run() {
+            boolean on = false;
+            try { on = nativeMenuActive(); } catch (UnsatisfiedLinkError ignored) {}
+            if (on != menuMode)
+                setMenuMode(on);
+            menuPoll.postDelayed(this, 100);
+        }
+    };
+
+    private void setMenuMode(boolean on) {
+        menuMode = on;
+        if (gameFrame == null)
+            return;
+        if (touchControls != null) {
+            if (on)
+                touchControls.release();
+            touchControls.setVisibility(on ? View.GONE : View.VISIBLE);
+        }
+        gameFrame.full = on;
+        gameFrame.requestLayout();
+    }
+
+    // Back in the menus = the game's back button (B) for a moment
+    private void menuBack() {
+        try { nativeSetTouchPad(TOUCHPAD_B); } catch (UnsatisfiedLinkError e) { return; }
+        menuPoll.postDelayed(() -> { try { nativeSetTouchPad(0); } catch (UnsatisfiedLinkError ignored) {} }, 80);
     }
 
     @Override
@@ -205,6 +253,7 @@ public class RSDK extends GameActivity {
 
     @Override
     protected void onDestroy() {
+        menuPoll.removeCallbacks(menuPollTask);
         try {
             if (log != null)
                 log.flush();
@@ -278,6 +327,8 @@ public class RSDK extends GameActivity {
 
     public static native void nativeSetZoom(int lines);
     public static native void nativeSetLooseCamera(int on);
+    public static native void nativeSetMenuScreen(int w, int h);
+    public static native boolean nativeMenuActive();
     public static native boolean nativeMapPause(boolean pause);
     public static native String nativeMapInfo();
     public static native void nativeMapRender(int layer, int px, int py, int w, int h, int shift, int[] out);
@@ -309,6 +360,11 @@ public class RSDK extends GameActivity {
                 mapOverlay.close();
             return true;
         }
+        if (menuMode && e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP)
+                menuBack();
+            return true;
+        }
         return super.dispatchKeyEvent(e);
     }
 
@@ -316,6 +372,10 @@ public class RSDK extends GameActivity {
     public void onBackPressed() {
         if (mapOverlay != null) {
             mapOverlay.close();
+            return;
+        }
+        if (menuMode) {
+            menuBack();
             return;
         }
         super.onBackPressed();

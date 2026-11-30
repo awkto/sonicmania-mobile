@@ -97,17 +97,38 @@ EMSCRIPTEN_KEEPALIVE int32 web_map_available()
 }
 
 // change the level zoom (lines shown) right away, no restart
+// debugging: the engine's screen 0 frame buffer (RGB565) and its pitch
+EMSCRIPTEN_KEEPALIVE uint16 *web_dbg_frame(int32 *pitchOut)
+{
+    *pitchOut = screens[0].pitch;
+    return screens[0].frameBuffer;
+}
 EMSCRIPTEN_KEEPALIVE void web_set_zoom(int32 lines) { SM_SetZoom(lines); }
 EMSCRIPTEN_KEEPALIVE void web_set_loose_camera(int32 on) { SM_SetLooseCamera(on); }
+
+// touch debugging: what the engine currently sees (count, x0, y0, screen w/h, frame, screen x/y)
+EMSCRIPTEN_KEEPALIVE void web_touch_state(float *out)
+{
+    out[0] = (float)touchInfo.count;
+    out[1] = touchInfo.x[0];
+    out[2] = touchInfo.y[0];
+    out[3] = (float)screens[0].size.x;
+    out[4] = (float)screens[0].size.y;
+    out[5] = (float)webMapFrame;
+    out[6] = (float)screens[0].position.x;
+    out[7] = (float)screens[0].position.y;
+}
 
 // switch 4:3 / 16:9 right away: baseW = screen width at 240 lines, window = new canvas size
 EMSCRIPTEN_KEEPALIVE void web_set_aspect(int32 baseW, int32 winW, int32 winH)
 {
     SM_SetAspect(baseW);
-#if RETRO_RENDERDEVICE_SDL2
-    SDL_SetWindowSize(RenderDevice::window, winW, winH);
-#endif
+    SM_SetGameWindow(winW, winH);
 }
+
+// portrait touch menus: screen size for the menu scene and the canvas size that fills the display (w = 0: off)
+EMSCRIPTEN_KEEPALIVE void web_set_menu_screen(int32 w, int32 h, int32 winW, int32 winH) { SM_SetMenuScreen(w, h, winW, winH); }
+EMSCRIPTEN_KEEPALIVE int32 web_menu_active() { return smMenuActive; }
 
 // silence music/sfx in the viewer
 EMSCRIPTEN_KEEPALIVE void web_map_mute()
@@ -186,6 +207,8 @@ EMSCRIPTEN_KEEPALIVE int web_map_status()
     return 1;
 }
 
+static int32 webInfoAll = 0;
+EMSCRIPTEN_KEEPALIVE void web_map_info_all(int32 on) { webInfoAll = on; } // include the reserved slots (debugging)
 EMSCRIPTEN_KEEPALIVE const char *web_map_info()
 {
     webJson = "{\"layers\":[";
@@ -204,7 +227,7 @@ EMSCRIPTEN_KEEPALIVE const char *web_map_info()
     }
     webJson += "],\"objects\":[";
     first = true;
-    for (int32 e = RESERVE_ENTITY_COUNT; e < RESERVE_ENTITY_COUNT + SCENEENTITY_COUNT; ++e) {
+    for (int32 e = webInfoAll ? 0 : RESERVE_ENTITY_COUNT; e < RESERVE_ENTITY_COUNT + SCENEENTITY_COUNT; ++e) {
         EntityBase *ent = &objectEntityList[e];
         if (!ent->classID)
             continue;

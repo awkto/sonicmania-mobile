@@ -16,6 +16,13 @@ android {
         targetSdkVersion 34
         versionCode 601
         versionName "0.6.1"
+        manifestPlaceholders = [appLabel: "Mania Mobile"]
+        // preview builds install next to the release (own app id, own data): ./gradlew assembleRelease -PPREVIEW
+        if (project.hasProperty("PREVIEW")) {
+            applicationIdSuffix ".preview"
+            versionNameSuffix "-preview"
+            manifestPlaceholders = [appLabel: "Mania Preview"]
+        }
         if(project.hasProperty("RETRO_DISABLE_PLUS"))
             autobuildFlag = true
         if(project.hasProperty("RETRO_REVISION"))

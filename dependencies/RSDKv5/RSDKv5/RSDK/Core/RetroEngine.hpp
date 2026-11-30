@@ -160,6 +160,11 @@ enum GameRegions {
 // sonicmania-mobile: zoom-out support, screens can be taller than 240 (Video:pixHeight)
 #define SCREEN_YMAX (480)
 #endif
+// sonicmania-mobile: portrait menu screens are narrow and taller than SCREEN_YMAX. They still fit the frame buffer
+// (SCREEN_XMAX * SCREEN_YMAX; its size is shared with the game code, keep it), only the per-line tables grow.
+#ifndef SCREEN_LINES_MAX
+#define SCREEN_LINES_MAX (640)
+#endif
 
 #define SCREEN_CENTERY (SCREEN_YSIZE / 2)
 

@@ -31,6 +31,7 @@ public class SettingsActivity extends AppCompatActivity {
     private boolean startedPortrait;
     private int startedZoom;
     private boolean startedPlus;
+    private boolean startedClassic;
     private ActivityResultLauncher<String[]> picker;
 
     private int dp(float v) {
@@ -43,6 +44,7 @@ public class SettingsActivity extends AppCompatActivity {
         startedPortrait = Prefs.portrait(this);
         startedZoom = Prefs.zoom(this);
         startedPlus = Prefs.plus(this);
+        startedClassic = Prefs.classicMenus(this);
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
 
         ScrollView scroll = new ScrollView(this);
@@ -98,6 +100,17 @@ public class SettingsActivity extends AppCompatActivity {
             updateRestartNote();
         });
         list.addView(plus);
+
+        SwitchCompat classic = new SwitchCompat(this);
+        classic.setText("Classic menus (the original menus driven by the controls, instead of the full screen touch menus; portrait only)");
+        classic.setTextColor(Color.WHITE);
+        classic.setChecked(startedClassic);
+        classic.setPadding(0, dp(10), 0, dp(10));
+        classic.setOnCheckedChangeListener((b, on) -> {
+            Prefs.get(this).edit().putBoolean("classicMenus", on).apply();
+            updateRestartNote();
+        });
+        list.addView(classic);
 
         restartNote = note("");
         Button restart = button("Restart now", v -> {
@@ -167,8 +180,9 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void updateRestartNote() {
-        boolean changed = Prefs.portrait(this) != startedPortrait || Prefs.plus(this) != startedPlus; // zoom applies right away
-        restartNote.setText(changed ? "Orientation and Plus changes apply after a restart. Tap Restart now, then open the app again." : "");
+        boolean changed = Prefs.portrait(this) != startedPortrait || Prefs.plus(this) != startedPlus
+                || Prefs.classicMenus(this) != startedClassic; // zoom applies right away
+        restartNote.setText(changed ? "Orientation, Plus and menu changes apply after a restart. Tap Restart now, then open the app again." : "");
         restartNote.setVisibility(changed ? View.VISIBLE : View.GONE);
         ((View) restartNote.getTag()).setVisibility(changed ? View.VISIBLE : View.GONE);
     }
