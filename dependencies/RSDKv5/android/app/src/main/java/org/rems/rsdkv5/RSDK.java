@@ -165,6 +165,11 @@ public class RSDK extends GameActivity {
                     return; // classic menus: the menu scene keeps the game screen and the touch controls
                 try { nativeSetMenuScreen(MENU_W, Math.min(800, (MENU_W * h / w) / 16 * 16)); } catch (UnsatisfiedLinkError ignored) {}
             });
+            // start full screen (no controls flash before the logos): the engine takes over once it reports
+            if (!Prefs.classicMenus(this)) {
+                menuStartUntil = android.os.SystemClock.uptimeMillis() + 15000;
+                setMenuMode(true);
+            }
             menuPoll.removeCallbacks(menuPollTask);
             menuPoll.post(menuPollTask);
         } else {
@@ -188,12 +193,17 @@ public class RSDK extends GameActivity {
     private static final int TOUCHPAD_B = 1 << 5; // TouchPadInputDevice.hpp
     private AspectFrameLayout gameFrame;
     private boolean menuMode;
+    private long menuStartUntil; // start-up: stay full screen until the engine reports (or this time passes)
     private final android.os.Handler menuPoll = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable menuPollTask = new Runnable() {
         @Override
         public void run() {
             boolean on = false;
             try { on = nativeMenuActive(); } catch (UnsatisfiedLinkError ignored) {}
+            if (on)
+                menuStartUntil = 0; // the engine has reported a full screen scene: follow it from now on
+            else if (menuStartUntil != 0 && android.os.SystemClock.uptimeMillis() < menuStartUntil)
+                on = true; // still starting up (the logos come first)
             if (on != menuMode)
                 setMenuMode(on);
             menuPoll.postDelayed(this, 100);

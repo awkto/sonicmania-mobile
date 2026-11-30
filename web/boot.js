@@ -466,7 +466,7 @@ function setZoom(z) {
 }
 // ---- portrait touch menus ------------------------------------------------------------------
 // The menu scene runs full screen in portrait (touch taps drive it, no touch panel). The engine is told the
-// screen size (256 wide, height from the display shape) and the canvas size that fills the display; it
+// screen size (320 wide, height from the display shape) and the canvas size that fills the display; it
 // switches to it in the menu scene and reports that through web_menu_active, which flips body.menu here.
 const MENU_W = 320;
 function menuScreen() {
@@ -480,9 +480,14 @@ function startMenuMode() {
   if (!Module._web_set_menu_screen) return;
   menuScreen();
   addEventListener('resize', menuScreen);
-  let on = false;
+  // start full screen (no controls flash before the logos) until the engine first reports, or 15 s pass
+  let on = true, startUntil = Date.now() + 15000;
+  document.body.classList.add('menu');
+  if (controls) controls.release();
   setInterval(() => {
-    const now = !!Module._web_menu_active();
+    let now = !!Module._web_menu_active();
+    if (now) startUntil = 0;
+    else if (startUntil && Date.now() < startUntil) now = true;
     if (now === on) return;
     on = now;
     document.body.classList.toggle('menu', on);
