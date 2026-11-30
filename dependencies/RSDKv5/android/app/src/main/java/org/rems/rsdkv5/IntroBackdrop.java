@@ -31,6 +31,14 @@ final class IntroBackdrop extends Drawable {
         ring.setStyle(Paint.Style.STROKE);
     }
 
+    private static final long FADE_MS = 2000;
+    private long fadeStart; // fades in from black (with the logos / intro video)
+
+    void startFade() {
+        fadeStart = android.os.SystemClock.uptimeMillis();
+        invalidateSelf();
+    }
+
     void setStyle(int style) {
         if (this.style != style) {
             this.style = style;
@@ -47,6 +55,13 @@ final class IntroBackdrop extends Drawable {
             case MENU_YELLOW: drawMenu(c, b, w, h); break;
             case TITLE_BANDS: drawBands(c, b, w, h); break;
             default: drawSky(c, b, w, h); break;
+        }
+        long t = android.os.SystemClock.uptimeMillis() - fadeStart;
+        if (fadeStart != 0 && t < FADE_MS) {
+            fill.setShader(null);
+            fill.setColor(Color.argb((int) (255 * (1 - t / (float) FADE_MS)), 0, 0, 0));
+            c.drawRect(b, fill);
+            invalidateSelf(); // next frame of the fade
         }
     }
 

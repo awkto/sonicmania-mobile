@@ -217,6 +217,8 @@ public class RSDK extends GameActivity {
     };
 
     private void setMenuMode(int state) {
+        if (state == SCREEN_INTRO && screenState != SCREEN_INTRO && backdrop != null)
+            backdrop.startFade();
         screenState = state;
         boolean on = state != SCREEN_GAME; // no touch panel
         menuMode   = on;
