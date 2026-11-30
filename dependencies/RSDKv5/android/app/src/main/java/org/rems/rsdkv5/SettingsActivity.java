@@ -112,6 +112,14 @@ public class SettingsActivity extends AppCompatActivity {
         });
         list.addView(classic);
 
+        note("Background around the intro and title screen (portrait)");
+        RadioGroup backdropGroup = new RadioGroup(this);
+        for (int i = 0; i < IntroBackdrop.NAMES.length; ++i)
+            backdropGroup.addView(radio(IntroBackdrop.NAMES[i] + (i == IntroBackdrop.SKY_AND_SEA ? " (default)" : ""), 300 + i));
+        backdropGroup.check(300 + Prefs.introBackdrop(this));
+        backdropGroup.setOnCheckedChangeListener((g, id) -> Prefs.get(this).edit().putInt("introBackdrop", id - 300).apply());
+        list.addView(backdropGroup);
+
         restartNote = note("");
         Button restart = button("Restart now", v -> {
             finishAffinity();

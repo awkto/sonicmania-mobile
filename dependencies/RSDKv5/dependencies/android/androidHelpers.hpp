@@ -44,7 +44,7 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h);
-extern "C" JNIEXPORT jboolean JNICALL jnifuncN(nativeMenuActive, RSDK);
+extern "C" JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK);
 extern "C" JNIEXPORT jboolean JNICALL jnifunc(nativeMapPause, RSDK, jboolean pause);
 extern "C" JNIEXPORT jstring JNICALL jnifuncN(nativeMapInfo, RSDK);
 extern "C" JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK);

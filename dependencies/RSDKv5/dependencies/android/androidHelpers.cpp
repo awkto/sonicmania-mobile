@@ -284,7 +284,7 @@ JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZo
 JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on) { RSDK::SM_SetLooseCamera(on); }
 // sonicmania-mobile: portrait touch menus (w = 0: off); the activity polls nativeMenuActive to switch its layout
 JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h) { RSDK::SM_SetMenuScreen(w, h, 0, 0); }
-JNIEXPORT jboolean JNICALL jnifuncN(nativeMenuActive, RSDK) { return RSDK::smMenuActive ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK) { return RSDK::smMenuActive; } // 0 game, 1 menu, 2 intro
 
 // sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }

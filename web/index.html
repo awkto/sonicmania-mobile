@@ -42,6 +42,18 @@
   /* portrait touch menus: the menu scene runs full screen, no touch panel (taps go to the game) */
   body.menu #screen { flex: 1; aspect-ratio: auto; }
   body.menu #controls { display: none; }
+  /* logos / intro video / title: the game screen centred on a backdrop (drawn here, no game art), no panel */
+  body.intro #app { justify-content: center; }
+  body.intro #controls { display: none; }
+  body.intro.bg-sky #app { background: linear-gradient(#10289a, #78c4f4 50%, #1860d8 50%, #08185a); }
+  body.intro.bg-menu #app { background:
+      radial-gradient(circle at 45% 17%, transparent 0 calc(55vw - 4px), #96a6b8 calc(55vw - 4px) calc(55vw + 4px), transparent calc(55vw + 4px)),
+      radial-gradient(circle at 28% 12%, transparent 0 calc(17vw - 4px), #f09020 calc(17vw - 4px) calc(17vw + 4px), transparent calc(17vw + 4px)),
+      radial-gradient(circle at 55% 86%, transparent 0 calc(52vw - 4px), #96a6b8 calc(52vw - 4px) calc(52vw + 4px), transparent calc(52vw + 4px)),
+      radial-gradient(circle at 86% 93%, transparent 0 calc(20vw - 4px), #f09020 calc(20vw - 4px) calc(20vw + 4px), transparent calc(20vw + 4px)),
+      #f0c800; }
+  body.intro.bg-bands #app { background: repeating-linear-gradient(51deg,
+      #f0c800 0 6%, #f09020 6% 20%, #f0c800 20% 23%, #4060b0 23% 31%, #f0c800 31% 34%, #f05030 34% 40%, #f0c800 40% 43%, #60c0a0 43% 46%, #f0c800 46% 52%); }
   body.desktop { touch-action: auto; }
 
   #gear { display: none; position: fixed; top: 14px; right: 14px; z-index: 6; width: 40px; height: 40px; border-radius: 12px;
@@ -188,6 +200,8 @@
         <select class="src" id="set-ratio"><option value="43" data-short="4:3 classic">4:3</option><option value="169" data-short="16:9 wide">16:9</option></select></div>
       <div class="opt"><div class="label">Zoom <span class="hint">see more of the level</span></div>
         <select class="src" id="set-zoom"><option value="0" data-short="Default">Default</option><option value="1" data-short="Zoom 1">Zoom 1</option><option value="2" data-short="Zoom 2">Zoom 2</option></select></div>
+      <div class="opt only-touch"><div class="label">Intro background <span class="hint">around the title screen</span></div>
+        <select class="src" id="set-introbg"><option value="sky" data-short="Sky and sea">Sky and sea</option><option value="menu" data-short="Menu yellow">Menu yellow</option><option value="bands" data-short="Title bands">Title card bands</option></select></div>
       <div class="opt only-touch"><div class="label">Layout <span class="hint">reloads</span></div>
         <select class="src" id="set-layout"><option value="portrait" data-short="Portrait">Portrait</option><option value="landscape" data-short="Landscape">Landscape</option></select></div>
     </div>

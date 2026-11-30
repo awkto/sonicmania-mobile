@@ -67,7 +67,7 @@ void RSDK::SM_SetGameWindow(int32 winW, int32 winH)
     smGameWinW = winW;
     smGameWinH = winH;
 #if RETRO_RENDERDEVICE_SDL2
-    if (!smMenuActive) {
+    if (smMenuActive != 1) {
         SDL_SetWindowSize(RenderDevice::window, winW, winH);
         SM_UpdateViewport();
     }
@@ -113,29 +113,28 @@ void RSDK::SM_ApplySceneZoom()
     int32 w         = ((smBaseW * h / SCREEN_YSIZE) + 3) & ~3;
     if (w > SCREEN_XMAX) w = SCREEN_XMAX;
 
-    // portrait touch menus: the main menu scene runs full screen at the shell's portrait size; the logos and the
-    // title screen before it (and the intro video they play) also take the whole screen, without the on-screen
-    // controls, keeping their landscape picture with bars above and below
+    // portrait touch menus: the main menu scene runs full screen at the shell's portrait size (smMenuActive 1).
+    // The logos and the title screen before it (and the intro video they play) keep the game screen; the shell
+    // shows them without the on-screen controls, centred on a backdrop (smMenuActive 2).
     const SceneListEntry *entry = sceneInfo.listData ? &sceneInfo.listData[sceneInfo.listPos] : NULL;
     bool32 menu  = smMenuW && entry && !strcmp(entry->folder, "Menu");
     bool32 intro = smMenuW && entry && (!strcmp(entry->folder, "Logos") || !strcmp(entry->folder, "Title"));
-    bool32 full  = menu || intro;
     if (menu) {
         w = smMenuW;
         h = smMenuH;
     }
 #if RETRO_RENDERDEVICE_SDL2
-    if (full != (bool32)smMenuActive || full) {
-        if (full && !smMenuActive && !smGameWinW)
+    if (menu != (smMenuActive == 1) || menu) {
+        if (menu && smMenuActive != 1 && !smGameWinW)
             SDL_GetWindowSize(RenderDevice::window, &smGameWinW, &smGameWinH);
-        if (full)
+        if (menu)
             SDL_SetWindowSize(RenderDevice::window, smMenuWinW, smMenuWinH);
         else if (smGameWinW)
             SDL_SetWindowSize(RenderDevice::window, smGameWinW, smGameWinH);
         SM_UpdateViewport();
     }
 #endif
-    smMenuActive = full;
+    smMenuActive = menu ? 1 : intro ? 2 : 0;
     if (screens[0].size.y == h && screens[0].size.x == w)
         return;
 

@@ -42,6 +42,8 @@ public final class Prefs {
     public static boolean classicMenus(Context c) { return get(c).getBoolean("classicMenus", false); }
     public static int overlayOpacity(Context c) { return get(c).getInt("overlayOpacity", 45); }
     public static int ffSpeed(Context c) { return get(c).getInt("ffSpeed", 3); }
+    /** what fills the screen around the logos / title in portrait: IntroBackdrop.SKY_AND_SEA (default), MENU_YELLOW, TITLE_BANDS */
+    public static int introBackdrop(Context c) { return get(c).getInt("introBackdrop", IntroBackdrop.SKY_AND_SEA); }
     public static boolean fullscreen(Context c) { return get(c).getBoolean("fullscreen", true); }
     /** 0 = original 240 lines, 1 = 288, 2 = 352 (sees more of the level). */
     public static int zoom(Context c) { return get(c).getInt("zoom", 0); }

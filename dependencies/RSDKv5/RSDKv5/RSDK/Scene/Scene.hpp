@@ -182,8 +182,9 @@ void SM_SetAspect(int32 baseW);
 void SM_SetLooseCamera(int32 on);
 extern int32 smLooseCamera;
 // sonicmania-mobile: portrait touch menus. The shell sets a portrait screen size (and, on SDL2, the window
-// size that fills the display); the menu scene then runs full screen at that size. smMenuActive says
-// whether it is in use right now, so the shell can hide the touch panel and stretch the game view.
+// size that fills the display); the menu scene then runs full screen at that size. smMenuActive says what is
+// on screen, so the shell can lay itself out: 0 = a level (touch panel), 1 = the menu (game view fills the
+// screen, no panel), 2 = logos / title / intro video (game screen centred on a backdrop, no panel).
 void SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH);
 void SM_SetGameWindow(int32 winW, int32 winH);
 extern int32 smMenuActive;

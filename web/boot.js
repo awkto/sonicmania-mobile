@@ -401,6 +401,7 @@ function openSettings() {
   $('set-zoom').value = String(zoom);
   $('set-haptics').checked = store.get('haptics', '1') === '1';
   $('set-classic').checked = store.get('classicMenus', '0') === '1';
+  $('set-introbg').value = introBg();
   $('set-loose').checked = store.get('loose', '0') === '1';
   $('set-plus').checked = store.get('plus', '1') === '1';
   $('set-record').textContent = window.Recorder && Recorder.recording ? 'Stop and save' : 'Start recording';
@@ -439,6 +440,7 @@ async function reloadWith(key, value) {
 $('set-layout').addEventListener('change', (e) => reloadWith('layout', e.target.value));
 // classic menus: the original menus with the touch panel, as before the portrait touch menus (read at start-up)
 $('set-classic').addEventListener('change', (e) => reloadWith('classicMenus', e.target.checked ? '1' : '0'));
+$('set-introbg').addEventListener('change', (e) => { store.set('introBg', e.target.value); setIntroBg(); });
 $('set-ratio').addEventListener('change', (e) => (isTouch ? reloadWith('ratio', e.target.value) : setRatio(e.target.value)));
 // zoom and (desktop) screen shape change in place: the engine applies them on the next frame
 async function saveView() { try { writeSettings(); await persist(); } catch {} }
@@ -468,6 +470,12 @@ function setZoom(z) {
 // The menu scene runs full screen in portrait (touch taps drive it, no touch panel). The engine is told the
 // screen size (320 wide, height from the display shape) and the canvas size that fills the display; it
 // switches to it in the menu scene and reports that through web_menu_active, which flips body.menu here.
+// what fills the screen around the logos / title: sky (default), menu or bands (CSS in index.html)
+function introBg() { const v = store.get('introBg', 'sky'); return ['sky', 'menu', 'bands'].includes(v) ? v : 'sky'; }
+function setIntroBg() {
+  for (const v of ['sky', 'menu', 'bands']) document.body.classList.toggle('bg-' + v, v === introBg());
+}
+setIntroBg();
 const MENU_W = 320;
 function menuScreen() {
   const app = $('app');
@@ -480,18 +488,21 @@ function startMenuMode() {
   if (!Module._web_set_menu_screen) return;
   menuScreen();
   addEventListener('resize', menuScreen);
-  // start full screen (no controls flash before the logos) until the engine first reports, or 15 s pass
-  let on = true, startUntil = Date.now() + 15000;
-  document.body.classList.add('menu');
-  if (controls) controls.release();
+  // engine state: 0 level (touch panel), 1 menu (full screen), 2 logos / title (centred on the backdrop).
+  // Start as the intro (no controls flash before the logos) until the engine first reports, or 15 s pass.
+  let state = -1, startUntil = Date.now() + 15000;
+  const apply = (st) => {
+    state = st;
+    document.body.classList.toggle('menu', st === 1);
+    document.body.classList.toggle('intro', st === 2);
+    if (controls) { if (st) controls.release(); else controls.resize(); }
+  };
+  apply(2);
   setInterval(() => {
-    let now = !!Module._web_menu_active();
+    let now = Module._web_menu_active() | 0;
     if (now) startUntil = 0;
-    else if (startUntil && Date.now() < startUntil) now = true;
-    if (now === on) return;
-    on = now;
-    document.body.classList.toggle('menu', on);
-    if (controls) { if (on) controls.release(); else controls.resize(); }
+    else if (startUntil && Date.now() < startUntil) now = 2;
+    if (now !== state) apply(now);
   }, 100);
 }
 
