@@ -9,11 +9,18 @@
 
 ObjectSpecialClear *SpecialClear;
 
-// sonicmania-mobile: any face button / start skips results waits and tallies
+// sonicmania-mobile: a face button, start or a tap on the picture skips the results; once skipped, every
+// remaining step (text sliding in, emeralds dropping in, the tally, the waits) finishes right away
 static bool32 sm_scSkipTally = false;
+static bool32 sm_scSkipAll   = false;
+static int32 sm_scTouchPrev  = 0;
 static bool32 SM_SC_SkipPressed(void)
 {
-    return ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyStart.press;
+    bool32 tap     = TouchInfo->count && !sm_scTouchPrev;
+    sm_scTouchPrev = TouchInfo->count;
+    if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyStart.press || tap)
+        sm_scSkipAll = true;
+    return sm_scSkipAll;
 }
 
 void SpecialClear_Update(void) {}
@@ -228,6 +235,9 @@ void SpecialClear_Create(void *data)
     RSDK_THIS(SpecialClear);
 
     if (!SceneInfo->inEditor) {
+        sm_scSkipTally = false;
+        sm_scSkipAll   = false;
+        sm_scTouchPrev = TouchInfo->count;
         self->active    = ACTIVE_NORMAL;
         self->visible   = true;
         self->drawGroup = 14;
@@ -447,6 +457,12 @@ void SpecialClear_State_EnterText(void)
         self->messagePos2.x += 0x100000;
     }
 
+    if (SM_SC_SkipPressed()) { // sonicmania-mobile: text straight into place
+        self->messagePos1.x = 0;
+        self->messagePos2.x = 0;
+        self->timer         = 47;
+    }
+
     if (++self->timer == 48) {
         self->timer = 0;
         self->state = SpecialClear_State_AdjustText;
@@ -457,8 +473,13 @@ void SpecialClear_State_AdjustText(void)
 {
     RSDK_THIS(SpecialClear);
 
-    self->messagePos1.y -= 0x10000;
-    self->messagePos2.y -= 0x10000;
+    int32 steps = 1;
+    if (SM_SC_SkipPressed()) { // sonicmania-mobile: the rest of the move at once
+        steps       = 48 - self->timer;
+        self->timer = 47;
+    }
+    self->messagePos1.y -= 0x10000 * steps;
+    self->messagePos2.y -= 0x10000 * steps;
 
     if (++self->timer == 48) {
         self->timer = 0;
@@ -486,6 +507,19 @@ void SpecialClear_HandleEmeraldAppear(void)
 void SpecialClear_State_EnterBonuses(void)
 {
     RSDK_THIS(SpecialClear);
+
+    if (SM_SC_SkipPressed()) { // sonicmania-mobile: bonuses and emeralds straight into place
+        self->scoreBonusPos.x   = 0;
+        self->ringBonusPos.x    = 0;
+        self->perfectBonusPos.x = 0;
+        self->machBonusPos.x    = 0;
+        self->continuePos.x     = 0;
+        int32 stopPos           = self->messageType == SC_MSG_SPECIALCLEAR ? 0x680000 : 0x700000;
+        for (int32 i = 0; i < 7; ++i) {
+            self->emeraldPositions[i] = stopPos;
+            self->emeraldSpeeds[i]    = 0;
+        }
+    }
 
     if (self->scoreBonusPos.x > 0)
         self->scoreBonusPos.x -= 0x100000;
@@ -683,6 +717,9 @@ void SpecialClear_State_EnterSuperMessage(void)
 void SpecialClear_State_ShowSuperMessage(void)
 {
     RSDK_THIS(SpecialClear);
+
+    if (SM_SC_SkipPressed() && self->timer < 159)
+        self->timer = 159;
 
     if (++self->timer == 160) {
         self->timer    = 0;
