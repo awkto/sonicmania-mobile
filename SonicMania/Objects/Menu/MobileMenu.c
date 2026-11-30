@@ -14,12 +14,19 @@
 #define MM_HEADER_H   (76) // pinned heading area at the top of a scrolling menu
 #define MM_FOOTER_H   (34) // pinned prompt row at the bottom
 
-static EntityUIControl *mmScrollControl; // the control that drags (save select), or NULL
-static int32 mmScrollMin, mmScrollMax;   // its camera range (16.16)
-static Entity *mmPinned[8];              // heading + prompts that stay at the top while it scrolls
-static int32 mmPinnedY[8];               // their offset from the camera centre (16.16)
-static int32 mmPinnedCount;
-static int32 mmFooterH; // footer height of the scrolling menu (cards are cut off above it)
+// a menu that scrolls by dragging (the save selects)
+typedef struct {
+    EntityUIControl *control;
+    int32 min, max;       // its camera range (16.16)
+    Entity *pinned[8];    // heading + prompts that stay at the top while it scrolls
+    int32 pinnedY[8];     // their offset from the camera centre (16.16)
+    int32 pinnedCount;
+    int32 footerH;        // footer height (cards are cut off above it)
+} MobileMenuScroll;
+#define MM_SCROLL_MAX (4)
+static MobileMenuScroll mmScroll[MM_SCROLL_MAX];
+static int32 mmScrollCount;
+static MobileMenuScroll *mmTouchScroll; // the menu the current touch started in
 
 static bool32 mmTouching, mmDragging;
 static float mmTouchY0, mmTouchYLast;
@@ -51,7 +58,7 @@ static void MobileMenu_Place(Entity *entity, EntityUIControl *control, int32 x, 
 
 // heading at the top, BACK prompt top left, the other prompts top right
 // returns the height of the footer it made (0: none)
-static int32 MobileMenu_PlaceTop(EntityUIControl *control, bool32 pin)
+static int32 MobileMenu_PlaceTop(EntityUIControl *control, MobileMenuScroll *pin)
 {
     int32 top = -(ScreenInfo->size.y >> 1);
     int32 hw  = ScreenInfo->size.x >> 1;
@@ -61,9 +68,9 @@ static int32 MobileMenu_PlaceTop(EntityUIControl *control, bool32 pin)
         if (pin)
             control->heading->drawGroup = 3;
         control->heading->startPos = control->heading->position;
-        if (pin && mmPinnedCount < 8) {
-            mmPinned[mmPinnedCount]    = (Entity *)control->heading;
-            mmPinnedY[mmPinnedCount++] = TO_FIXED(top + 52);
+        if (pin && pin->pinnedCount < 8) {
+            pin->pinned[pin->pinnedCount]    = (Entity *)control->heading;
+            pin->pinnedY[pin->pinnedCount++] = TO_FIXED(top + 52);
         }
     }
 
@@ -88,9 +95,9 @@ static int32 MobileMenu_PlaceTop(EntityUIControl *control, bool32 pin)
         prompt->headingAnchor = UIBUTTONPROMPT_ANCHOR_NONE; // they follow the heading in a 424 layout
         if (pin)
             prompt->drawGroup = 3;
-        if (pin && mmPinnedCount < 8) {
-            mmPinned[mmPinnedCount]    = (Entity *)prompt;
-            mmPinnedY[mmPinnedCount++] = TO_FIXED(y);
+        if (pin && pin->pinnedCount < 8) {
+            pin->pinned[pin->pinnedCount]    = (Entity *)prompt;
+            pin->pinnedY[pin->pinnedCount++] = TO_FIXED(y);
         }
     }
     return footer ? MM_FOOTER_H : 0;
@@ -99,7 +106,7 @@ static int32 MobileMenu_PlaceTop(EntityUIControl *control, bool32 pin)
 static void MobileMenu_LayoutMainMenu(EntityUIControl *control)
 {
     int32 top = -(ScreenInfo->size.y >> 1);
-    MobileMenu_PlaceTop(control, false);
+    MobileMenu_PlaceTop(control, NULL);
 
     // the diorama (picture of the highlighted mode) under the heading
     foreach_all(UIDiorama, diorama)
@@ -125,9 +132,14 @@ static void MobileMenu_LayoutMainMenu(EntityUIControl *control)
 
 static void MobileMenu_LayoutSaveSelect(EntityUIControl *control)
 {
-    int32 top = -(ScreenInfo->size.y >> 1);
-    mmPinnedCount = 0;
-    mmFooterH     = MobileMenu_PlaceTop(control, true);
+    if (mmScrollCount >= MM_SCROLL_MAX)
+        return;
+    MobileMenuScroll *scroll = &mmScroll[mmScrollCount++];
+    memset(scroll, 0, sizeof(*scroll));
+    scroll->control = control;
+
+    int32 top       = -(ScreenInfo->size.y >> 1);
+    scroll->footerH = MobileMenu_PlaceTop(control, scroll);
 
     // no-save slot first, then the save files, one card per row
     int32 y = top + 84;
@@ -144,14 +156,13 @@ static void MobileMenu_LayoutSaveSelect(EntityUIControl *control)
     }
 
     // camera range: from the top of the list to its end (plus a margin)
-    control->noClamp  = true;
-    mmScrollControl   = control;
-    mmScrollMin       = control->startPos.y;
-    int32 contentEnd  = y + 8 + mmFooterH;
-    int32 bottom      = ScreenInfo->size.y >> 1;
-    mmScrollMax       = control->startPos.y + (contentEnd > bottom ? TO_FIXED(contentEnd - bottom) : 0);
-    control->position.y  = mmScrollMin;
-    control->targetPos.y = mmScrollMin;
+    control->noClamp     = true;
+    scroll->min          = control->startPos.y;
+    int32 contentEnd     = y + 8 + scroll->footerH;
+    int32 bottom         = ScreenInfo->size.y >> 1;
+    scroll->max          = control->startPos.y + (contentEnd > bottom ? TO_FIXED(contentEnd - bottom) : 0);
+    control->position.y  = scroll->min;
+    control->targetPos.y = scroll->min;
 }
 
 // The menus sit on a grid 512 wide and 256 tall in the scene. A portrait screen is taller than 256, and the
@@ -198,8 +209,8 @@ static void MobileMenu_Spread(void)
 
 void MobileMenu_Layout(void)
 {
-    mmScrollControl = NULL;
-    mmPinnedCount   = 0;
+    mmScrollCount = 0;
+    mmTouchScroll = NULL;
     if (!MobileMenu_IsPortrait())
         return;
 
@@ -210,25 +221,43 @@ void MobileMenu_Layout(void)
         MobileMenu_LayoutMainMenu(control);
     if ((control = MobileMenu_FindControl("Save Select")))
         MobileMenu_LayoutSaveSelect(control);
+    if ((control = MobileMenu_FindControl("Encore Mode")))
+        MobileMenu_LayoutSaveSelect(control);
+}
+
+static MobileMenuScroll *MobileMenu_ScrollOf(Entity *control)
+{
+    for (int32 i = 0; i < mmScrollCount; ++i) {
+        if ((Entity *)mmScroll[i].control == control)
+            return &mmScroll[i];
+    }
+    return NULL;
 }
 
 // every frame, before the menu objects update: drag scrolling and the pinned header
 void MobileMenu_Update(void)
 {
-    EntityUIControl *control = mmScrollControl;
-    if (!control || !MobileMenu_IsPortrait())
+    if (!mmScrollCount || !MobileMenu_IsPortrait())
         return;
 
-    bool32 active = control->active == ACTIVE_ALWAYS && control->state == UIControl_ProcessInputs && !control->dialogHasFocus;
-    if (active && TouchInfo->count) {
-        float y = TouchInfo->y[0] * ScreenInfo->size.y;
-        if (!mmTouching) {
-            mmTouching = true;
-            mmDragging = false;
-            mmTouchY0    = y;
-            mmTouchYLast = y;
-            mmScrollY0   = control->position.y;
-            mmFling      = 0;
+    MobileMenuScroll *scroll = NULL;
+    for (int32 i = 0; i < mmScrollCount; ++i) {
+        EntityUIControl *c = mmScroll[i].control;
+        if (c->active == ACTIVE_ALWAYS && c->state == UIControl_ProcessInputs && !c->dialogHasFocus)
+            scroll = &mmScroll[i];
+    }
+
+    if (scroll && TouchInfo->count) {
+        EntityUIControl *control = scroll->control;
+        float y                  = TouchInfo->y[0] * ScreenInfo->size.y;
+        if (!mmTouching || mmTouchScroll != scroll) {
+            mmTouching    = true;
+            mmDragging    = false;
+            mmTouchScroll = scroll;
+            mmTouchY0     = y;
+            mmTouchYLast  = y;
+            mmScrollY0    = control->position.y;
+            mmFling       = 0;
         }
         else if (!mmDragging && (y - mmTouchY0 > MM_DRAG_START || mmTouchY0 - y > MM_DRAG_START)) {
             mmDragging = true;
@@ -238,10 +267,10 @@ void MobileMenu_Update(void)
             mmFling      = -(int32)((y - mmTouchYLast) * 65536.0f);
             mmTouchYLast = y;
             int32 pos    = mmScrollY0 - (int32)((y - mmTouchY0) * 65536.0f);
-            if (pos < mmScrollMin)
-                pos = mmScrollMin;
-            if (pos > mmScrollMax)
-                pos = mmScrollMax;
+            if (pos < scroll->min)
+                pos = scroll->min;
+            if (pos > scroll->max)
+                pos = scroll->max;
             control->position.y  = pos;
             control->targetPos.y = pos;
             // the finger is scrolling, not pressing: keep it away from the buttons
@@ -251,25 +280,34 @@ void MobileMenu_Update(void)
     else {
         mmTouching = false;
         mmDragging = false;
-        if (mmFling) { // glide on after a flick, slowing down
+        if (mmFling && scroll && scroll == mmTouchScroll) { // glide on after a flick, slowing down
+            EntityUIControl *control = scroll->control;
             control->position.y += mmFling;
             control->targetPos.y = control->position.y;
             mmFling              = mmFling * 7 / 8;
             if (abs(mmFling) < 0x4000)
                 mmFling = 0;
         }
+        else {
+            mmFling = 0;
+        }
     }
 
-    if (control->position.y < mmScrollMin) {
-        control->position.y = control->targetPos.y = mmScrollMin;
-        mmFling                                    = 0;
+    for (int32 i = 0; i < mmScrollCount; ++i) {
+        MobileMenuScroll *s     = &mmScroll[i];
+        EntityUIControl *control = s->control;
+        if (control->position.y < s->min) {
+            control->position.y = control->targetPos.y = s->min;
+            if (s == mmTouchScroll)
+                mmFling = 0;
+        }
+        if (control->position.y > s->max) {
+            control->position.y = control->targetPos.y = s->max;
+            if (s == mmTouchScroll)
+                mmFling = 0;
+        }
+        for (int32 p = 0; p < s->pinnedCount; ++p) s->pinned[p]->position.y = control->position.y + s->pinnedY[p];
     }
-    if (control->position.y > mmScrollMax) {
-        control->position.y = control->targetPos.y = mmScrollMax;
-        mmFling                                    = 0;
-    }
-
-    for (int32 i = 0; i < mmPinnedCount; ++i) mmPinned[i]->position.y = control->position.y + mmPinnedY[i];
 }
 
 // ---- save slot card, wide (portrait) ------------------------------------------------------------------------------
@@ -312,7 +350,9 @@ bool32 MobileMenu_DrawSaveSlot(void *entity)
     int32 y = self->position.y;
 
     // cards scroll under the pinned heading: cut them off below it
-    RSDK.SetClipBounds(SceneInfo->currentScreenID, 0, MM_HEADER_H, ScreenInfo->size.x, ScreenInfo->size.y - mmFooterH);
+    MobileMenuScroll *scroll = MobileMenu_ScrollOf(self->parent);
+    int32 footerH            = scroll ? scroll->footerH : 0;
+    RSDK.SetClipBounds(SceneInfo->currentScreenID, 0, MM_HEADER_H, ScreenInfo->size.x, ScreenInfo->size.y - footerH);
     MobileMenu_DrawSaveSlotCard(self, x, y);
     RSDK.SetClipBounds(SceneInfo->currentScreenID, 0, 0, ScreenInfo->size.x, ScreenInfo->size.y);
     RSDK.DrawCircle(ScreenInfo->center.x, ScreenInfo->center.y, self->fxRadius, 0x000000, self->alpha, INK_ALPHA, true);
