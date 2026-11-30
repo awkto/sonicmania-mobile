@@ -264,6 +264,7 @@ bool32 DialogRunner_CheckUnreadNotifs(void)
 }
 bool32 DialogRunner_NotifyAutosave(void)
 {
+    globals->notifiedAutosave = true; // sonicmania-mobile: no "this game uses an autosave feature" popup
     if (globals->notifiedAutosave) {
         if (!DialogRunner->isAutoSaving && !DialogRunner->activeCallback)
             return false;

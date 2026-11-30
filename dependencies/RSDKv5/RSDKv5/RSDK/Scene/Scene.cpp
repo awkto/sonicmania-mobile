@@ -113,24 +113,29 @@ void RSDK::SM_ApplySceneZoom()
     int32 w         = ((smBaseW * h / SCREEN_YSIZE) + 3) & ~3;
     if (w > SCREEN_XMAX) w = SCREEN_XMAX;
 
-    // portrait touch menus: the main menu scene runs full screen at the shell's portrait size
-    bool32 menu = smMenuW && sceneInfo.listData && !strcmp(sceneInfo.listData[sceneInfo.listPos].folder, "Menu");
+    // portrait touch menus: the main menu scene runs full screen at the shell's portrait size; the logos and the
+    // title screen before it (and the intro video they play) also take the whole screen, without the on-screen
+    // controls, keeping their landscape picture with bars above and below
+    const SceneListEntry *entry = sceneInfo.listData ? &sceneInfo.listData[sceneInfo.listPos] : NULL;
+    bool32 menu  = smMenuW && entry && !strcmp(entry->folder, "Menu");
+    bool32 intro = smMenuW && entry && (!strcmp(entry->folder, "Logos") || !strcmp(entry->folder, "Title"));
+    bool32 full  = menu || intro;
     if (menu) {
         w = smMenuW;
         h = smMenuH;
     }
 #if RETRO_RENDERDEVICE_SDL2
-    if (menu != (bool32)smMenuActive || menu) {
-        if (menu && !smMenuActive && !smGameWinW)
+    if (full != (bool32)smMenuActive || full) {
+        if (full && !smMenuActive && !smGameWinW)
             SDL_GetWindowSize(RenderDevice::window, &smGameWinW, &smGameWinH);
-        if (menu)
+        if (full)
             SDL_SetWindowSize(RenderDevice::window, smMenuWinW, smMenuWinH);
         else if (smGameWinW)
             SDL_SetWindowSize(RenderDevice::window, smGameWinW, smGameWinH);
         SM_UpdateViewport();
     }
 #endif
-    smMenuActive = menu;
+    smMenuActive = full;
     if (screens[0].size.y == h && screens[0].size.x == w)
         return;
 

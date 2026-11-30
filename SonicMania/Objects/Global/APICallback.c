@@ -852,6 +852,7 @@ bool32 APICallback_CheckUnreadNotifs(void)
 
 bool32 APICallback_NotifyAutosave(void)
 {
+    globals->notifiedAutosave = true; // sonicmania-mobile: no "this game uses an autosave feature" popup
     if (globals->notifiedAutosave) {
         if (!APICallback->isAutoSaving && !APICallback->activeEntity)
             return false;
