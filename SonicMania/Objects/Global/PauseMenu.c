@@ -440,21 +440,15 @@ void PauseMenu_RestartButtonCB(void)
     UIDialog_CreateDialogYesNo(&msg, PauseMenu_RestartDialog_YesCB, NULL, false, true);
 }
 
+static void PauseMenu_ExitNow(void);
+
 void PauseMenu_ExitButtonCB(void)
 {
-    RSDK_GET_ENTITY(SLOT_PAUSEMENU, PauseMenu);
-
-    String msg;
-#if MANIA_USE_PLUS
-    int32 strID = STR_AREYOUSURE;
-    if (!ReplayRecorder || !ReplayRecorder->isReplaying)
-        strID = STR_QUITWARNINGLOSEPROGRESS;
-    Localization_GetString(&msg, strID);
-#else
-    Localization_GetString(&msg, STR_QUITWARNINGLOSEPROGRESS);
-#endif
-
-    UIDialog_CreateDialogYesNo(&msg, PauseMenu_ExitDialog_YesCB, NULL, false, true);
+    // sonicmania-mobile: exit right away, no "are you sure you want to exit?" dialog
+    EntityPauseMenu *pauseMenu = RSDK_GET_ENTITY(SLOT_PAUSEMENU, PauseMenu);
+    if (pauseMenu->manager)
+        pauseMenu->manager->state = StateMachine_None; // no more input on the pause menu while it fades out
+    PauseMenu_ExitNow();
 }
 
 void PauseMenu_RestartDialog_YesCB(void)
@@ -482,6 +476,11 @@ void PauseMenu_ExitDialog_YesCB(void)
     RSDK_GET_ENTITY(SLOT_PAUSEMENU, PauseMenu);
 
     UIDialog->activeDialog->parent->state = NULL;
+    PauseMenu_ExitNow();
+}
+
+static void PauseMenu_ExitNow(void)
+{
     globals->recallEntities               = false;
     globals->initCoolBonus                = false;
 
