@@ -468,12 +468,12 @@ function setZoom(z) {
 // The menu scene runs full screen in portrait (touch taps drive it, no touch panel). The engine is told the
 // screen size (256 wide, height from the display shape) and the canvas size that fills the display; it
 // switches to it in the menu scene and reports that through web_menu_active, which flips body.menu here.
-const MENU_W = 256;
+const MENU_W = 320;
 function menuScreen() {
   const app = $('app');
   const cw = app.clientWidth, ch = app.clientHeight;
   if (!cw || !ch || ch <= cw) { Module._web_set_menu_screen(0, 0, 0, 0); return; }
-  const h = Math.min(640, Math.floor((MENU_W * ch) / cw / 16) * 16);
+  const h = Math.min(800, Math.floor((MENU_W * ch) / cw / 16) * 16);
   Module._web_set_menu_screen(MENU_W, h, cw, ch); // CSS px: SDL scales by devicePixelRatio itself
 }
 function startMenuMode() {

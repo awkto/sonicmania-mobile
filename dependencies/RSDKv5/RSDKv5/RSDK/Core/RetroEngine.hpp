@@ -163,7 +163,7 @@ enum GameRegions {
 // sonicmania-mobile: portrait menu screens are narrow and taller than SCREEN_YMAX. They still fit the frame buffer
 // (SCREEN_XMAX * SCREEN_YMAX; its size is shared with the game code, keep it), only the per-line tables grow.
 #ifndef SCREEN_LINES_MAX
-#define SCREEN_LINES_MAX (640)
+#define SCREEN_LINES_MAX (800)
 #endif
 
 #define SCREEN_CENTERY (SCREEN_YSIZE / 2)

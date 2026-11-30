@@ -6,7 +6,7 @@
 // slots) scroll by dragging; a drag never presses a button.
 #include "Game.h"
 
-#define MM_CARD_W     (232) // save slot card in portrait: one wide card per row
+#define MM_CARD_W     (MIN(ScreenInfo->size.x - 24, 296)) // save slot card in portrait: one wide card per row
 #define MM_CARD_H     (80)
 #define MM_NOSAVE_H   (56)
 #define MM_CARD_GAP   (10)
@@ -23,10 +23,11 @@ typedef struct {
     int32 pinnedCount;
     int32 footerH;        // footer height (cards are cut off above it)
 } MobileMenuScroll;
-#define MM_SCROLL_MAX (4)
+#define MM_SCROLL_MAX (48)
 static MobileMenuScroll mmScroll[MM_SCROLL_MAX];
 static int32 mmScrollCount;
 static MobileMenuScroll *mmTouchScroll; // the menu the current touch started in
+static int32 mmConfirmPromptID = -1;    // text frame of the CONFIRM prompt (hidden: a tap confirms)
 
 static bool32 mmTouching, mmDragging;
 static float mmTouchY0, mmTouchYLast;
@@ -80,14 +81,18 @@ static int32 MobileMenu_PlaceTop(EntityUIControl *control, MobileMenuScroll *pin
         EntityUIButtonPrompt *prompt = control->prompts[p];
         int32 x                      = -hw + 22;
         int32 y                      = top + 16;
-        if (prompt->buttonID == 0) { // (its own update turns it visible again: park it off screen)
+        if (prompt->buttonID == 0 && (mmConfirmPromptID < 0 || prompt->promptID == mmConfirmPromptID)) {
+            // CONFIRM (its own update turns it visible again: park it off screen); other A prompts (APPLY) stay
             MobileMenu_Place((Entity *)prompt, control, -0x4000, 0); // far left of every menu
             prompt->startPos      = prompt->position;
             prompt->headingAnchor = UIBUTTONPROMPT_ANCHOR_NONE;
             continue;
         }
-        if (prompt->buttonID != 1) {
-            x = footer++ ? 12 : -hw + 14;
+        if (prompt->buttonID == 0) { // a kept A prompt (APPLY): top right
+            x = hw - 52;
+        }
+        else if (prompt->buttonID != 1) {
+            x = hw - 56 - 96 * footer++; // bottom right (the player name tag is bottom left)
             y = (ScreenInfo->size.y >> 1) - 18;
         }
         MobileMenu_Place((Entity *)prompt, control, x, y);
@@ -165,6 +170,402 @@ static void MobileMenu_LayoutSaveSelect(EntityUIControl *control)
     control->targetPos.y = scroll->min;
 }
 
+
+// ---- every other menu: reflow its rows into a single narrow column ------------------------------------------------
+// The 424-wide layouts are read as rows (items at about the same height). A row that fits the screen width stays a
+// row; a wider one is split into several rows (a 2-column grid becomes one column, 4 character boxes become 2 x 2).
+// A label button with its value next to it (VIDEO: SCREEN FILTER  < NONE >) gets the value under the label when the
+// pair is too wide. The rows keep their order and their spacing, starting where they started under the heading, and
+// a menu taller than the screen scrolls by dragging.
+#define MM_ITEMS_MAX (48)
+typedef struct {
+    Entity *entity;
+    int32 x, y; // original position relative to the menu's camera centre (pixels)
+    int32 w, h; // rough size (pixels)
+    bool32 isButton;
+} MobileMenuItem;
+
+static bool32 MobileMenu_IsClass(Entity *entity, Object *object) { return object && entity->classID == object->classID; }
+
+static bool32 MobileMenu_IsDecor(Entity *entity)
+{
+    return MobileMenu_IsClass(entity, (Object *)UIInfoLabel) || MobileMenu_IsClass(entity, (Object *)UIMedallionPanel)
+           || MobileMenu_IsClass(entity, (Object *)UITABanner) || MobileMenu_IsClass(entity, (Object *)UISubHeading);
+}
+
+// a button's choices (UIChoice, UIResPicker, ...) sit in the slots just before it and move with it
+static int32 MobileMenu_Choices(Entity *button, Entity **list)
+{
+    if (!MobileMenu_IsClass(button, (Object *)UIButton))
+        return 0;
+    EntityUIButton *b = (EntityUIButton *)button;
+    int32 slot        = RSDK.GetEntitySlot(b);
+    int32 count       = 0;
+    for (int32 i = 0; i < b->choiceCount && count < 8; ++i) {
+        Entity *choice = RSDK_GET_ENTITY_GEN(slot - b->choiceCount + i);
+        if (choice->classID)
+            list[count++] = choice;
+    }
+    return count;
+}
+
+static void MobileMenu_MoveBy(Entity *entity, int32 dx, int32 dy, bool32 isUIItem)
+{
+    entity->position.x += dx;
+    entity->position.y += dy;
+    if (isUIItem) { // MANIA_UI_ITEM_BASE: buttons keep a start position too
+        ((EntityUIButton *)entity)->startPos.x += dx;
+        ((EntityUIButton *)entity)->startPos.y += dy;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UITABanner)) {
+        ((EntityUITABanner *)entity)->startPos.x += dx;
+        ((EntityUITABanner *)entity)->startPos.y += dy;
+    }
+}
+
+// move an item (and a button's choices) so its position is (x, y) relative to the camera centre
+static void MobileMenu_MoveItem(EntityUIControl *control, MobileMenuItem *item, int32 x, int32 y)
+{
+    int32 dx = control->startPos.x + TO_FIXED(x) - item->entity->position.x;
+    int32 dy = control->startPos.y + TO_FIXED(y) - item->entity->position.y;
+    MobileMenu_MoveBy(item->entity, dx, dy, item->isButton);
+    Entity *choices[8];
+    int32 count = MobileMenu_Choices(item->entity, choices);
+    for (int32 c = 0; c < count; ++c) MobileMenu_MoveBy(choices[c], dx, dy, true);
+    if (count) {
+        ((EntityUIButton *)item->entity)->firstChoicePos.x += dx;
+        ((EntityUIButton *)item->entity)->firstChoicePos.y += dy;
+    }
+}
+
+// rough drawn size of a menu item (the touch sizes are only set once the items have updated)
+static void MobileMenu_UISize(Entity *entity, int32 *w, int32 *h)
+{
+    *w = 96;
+    *h = 48;
+    if (MobileMenu_IsClass(entity, (Object *)UIButton)) {
+        *w = FROM_FIXED(((EntityUIButton *)entity)->size.x + ((EntityUIButton *)entity)->size.y);
+        *h = FROM_FIXED(((EntityUIButton *)entity)->size.y);
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UISlider)) {
+        *w = 254;
+        *h = 24;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UICharButton)) {
+        *w = 96;
+        *h = 100;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UIVsCharSelector)) {
+        *w = 96;
+        *h = 120;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UIVsZoneButton)) {
+        *w = 80;
+        *h = 56;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UIVsResults)) {
+        *w = 96;
+        *h = MAX(FROM_FIXED(((EntityUIVsResults *)entity)->size.y), 48);
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UIKeyBinder)) {
+        *w = 100;
+        *h = 12;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UITAZoneModule)) {
+        *w = 312;
+        *h = 78;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UIRankButton)) {
+        *w = 280;
+        *h = 16;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UISaveSlot)) {
+        *w = 96;
+        *h = ((EntityUISaveSlot *)entity)->type == UISAVESLOT_NOSAVE ? 68 : 164;
+    }
+    else if (MobileMenu_IsClass(entity, (Object *)UIChoice)) {
+        *w = FROM_FIXED(((EntityUIChoice *)entity)->size.x + ((EntityUIChoice *)entity)->size.y);
+        *h = FROM_FIXED(((EntityUIChoice *)entity)->size.y);
+    }
+    if (*w < 8)
+        *w = 96;
+    if (*h < 4)
+        *h = 24;
+}
+
+static int32 MobileMenu_UIWidth(Entity *entity)
+{
+    int32 w, h;
+    MobileMenu_UISize(entity, &w, &h);
+    return w;
+}
+
+static int32 MobileMenu_UIHeight(Entity *entity)
+{
+    int32 w, h;
+    MobileMenu_UISize(entity, &w, &h);
+    return h;
+}
+
+static void MobileMenu_LayoutGeneric(EntityUIControl *control)
+{
+    int32 W   = ScreenInfo->size.x;
+    int32 H   = ScreenInfo->size.y;
+    int32 top = -(H >> 1);
+    int32 fit = W - 12; // widest row that stays a row
+
+    // collect the buttons (once each) and the decorations in the menu's area
+    MobileMenuItem items[MM_ITEMS_MAX];
+    int32 count = 0;
+    Entity *taken[MM_ITEMS_MAX * 4];
+    int32 takenCount = 0;
+    for (int32 b = 0; b < control->buttonCount && count < MM_ITEMS_MAX; ++b) {
+        Entity *button = (Entity *)control->buttons[b];
+        if (!button)
+            continue;
+        bool32 seen = false;
+        for (int32 i = 0; i < count; ++i) seen |= items[i].entity == button;
+        if (seen)
+            continue;
+        MobileMenuItem *item = &items[count++];
+        item->entity         = button;
+        item->isButton       = true;
+        item->x              = FROM_FIXED(button->position.x - control->startPos.x);
+        item->y              = FROM_FIXED(button->position.y - control->startPos.y);
+        item->w              = MobileMenu_UIWidth(button);
+        item->h              = MobileMenu_UIHeight(button);
+        taken[takenCount++]  = button;
+        takenCount += MobileMenu_Choices(button, &taken[takenCount]);
+    }
+
+    EntityUIOptionPanel *panel = NULL;
+    for (int32 e = RESERVE_ENTITY_COUNT; e < ENTITY_COUNT - TEMPENTITY_COUNT && count < MM_ITEMS_MAX; ++e) {
+        Entity *entity = RSDK_GET_ENTITY_GEN(e);
+        if (!entity->classID || abs(entity->position.x - control->startPos.x) > (control->size.x >> 1)
+            || abs(entity->position.y - control->startPos.y) > (control->size.y >> 1))
+            continue;
+        if (MobileMenu_IsClass(entity, (Object *)UIOptionPanel)) {
+            panel = (EntityUIOptionPanel *)entity;
+            continue;
+        }
+        if (!MobileMenu_IsDecor(entity))
+            continue;
+        bool32 seen = false;
+        for (int32 i = 0; i < takenCount; ++i) seen |= taken[i] == entity;
+        if (seen)
+            continue;
+        MobileMenuItem *item = &items[count++];
+        item->entity         = entity;
+        item->isButton       = false;
+        item->x              = FROM_FIXED(entity->position.x - control->startPos.x);
+        item->y              = FROM_FIXED(entity->position.y - control->startPos.y);
+        item->w              = MobileMenu_IsClass(entity, (Object *)UIMedallionPanel) ? 140 : 200;
+        item->h              = MobileMenu_IsClass(entity, (Object *)UIMedallionPanel) ? 72 : 20;
+    }
+    if (!count)
+        return;
+
+    // sort by height on the screen, then left to right
+    for (int32 i = 1; i < count; ++i) {
+        MobileMenuItem item = items[i];
+        int32 j             = i - 1;
+        while (j >= 0 && (items[j].y > item.y + 8 || (abs(items[j].y - item.y) <= 8 && items[j].x > item.x))) {
+            items[j + 1] = items[j];
+            --j;
+        }
+        items[j + 1] = item;
+    }
+
+    // two button columns that are separate lists (not a grid with matching rows): the second goes under the first
+    {
+        int32 colX[2] = { 0, 0 }, colN[2] = { 0, 0 }, nCols = 0;
+        bool32 more   = false;
+        for (int32 i = 0; i < count; ++i) {
+            if (!items[i].isButton)
+                continue;
+            int32 c = 0;
+            while (c < nCols && abs(items[i].x - colX[c]) > 24) ++c;
+            if (c == nCols) {
+                if (nCols == 2) {
+                    more = true;
+                    break;
+                }
+                colX[nCols++] = items[i].x;
+            }
+            colN[c]++;
+        }
+        if (!more && nCols == 2 && colN[0] >= 2 && colN[1] >= 2) {
+            int32 left = colX[0] < colX[1] ? 0 : 1;
+            bool32 grid = colN[0] == colN[1];
+            for (int32 i = 0; i < count && grid; ++i) {
+                if (!items[i].isButton)
+                    continue;
+                bool32 partner = false;
+                for (int32 j = 0; j < count; ++j)
+                    partner |= j != i && items[j].isButton && abs(items[j].y - items[i].y) <= 4 && abs(items[j].x - items[i].x) > 24;
+                grid &= partner;
+            }
+            if (!grid) {
+                int32 minY[2] = { 9999, 9999 }, maxY[2] = { -9999, -9999 };
+                for (int32 i = 0; i < count; ++i) {
+                    if (!items[i].isButton)
+                        continue;
+                    int32 c = abs(items[i].x - colX[0]) <= 24 ? 0 : 1;
+                    minY[c] = MIN(minY[c], items[i].y);
+                    maxY[c] = MAX(maxY[c], items[i].y);
+                }
+                int32 right = 1 - left;
+                int32 step  = colN[left] > 1 ? (maxY[left] - minY[left]) / (colN[left] - 1) : 32;
+                for (int32 i = 0; i < count; ++i) {
+                    if (items[i].isButton && abs(items[i].x - colX[right]) <= 24) {
+                        items[i].y = maxY[left] + step + (items[i].y - minY[right]);
+                        items[i].x = colX[left];
+                    }
+                }
+                for (int32 i = 1; i < count; ++i) { // sort again
+                    MobileMenuItem item = items[i];
+                    int32 j             = i - 1;
+                    while (j >= 0 && (items[j].y > item.y + 8 || (abs(items[j].y - item.y) <= 8 && items[j].x > item.x))) {
+                        items[j + 1] = items[j];
+                        --j;
+                    }
+                    items[j + 1] = item;
+                }
+            }
+        }
+    }
+
+    // a decoration off to the side of the buttons (the medallion panel next to EXTRAS) goes after them
+    MobileMenuItem tail[8];
+    int32 tailCount = 0;
+    for (int32 i = 0; i < count; ++i) {
+        if (items[i].isButton || abs(items[i].x) < 80 || tailCount >= 8)
+            continue;
+        bool32 rowHasButton = false;
+        for (int32 j = 0; j < count; ++j) rowHasButton |= items[j].isButton && abs(items[j].y - items[i].y) <= 8;
+        if (rowHasButton)
+            continue;
+        tail[tailCount++] = items[i];
+        for (int32 j = i; j < count - 1; ++j) items[j] = items[j + 1];
+        --count;
+        --i;
+    }
+
+    int32 panelTop = 0;
+    if (panel && count)
+        panelTop = FROM_FIXED(panel->position.y - (panel->size.y >> 1) - control->startPos.y) - items[0].y;
+
+    // rows
+    int32 shift  = top + 52 + 92; // the heading moves from -92 to top + 52: a row at original y lands at y + shift
+    int32 extra  = 0;
+    int32 bottom = top;
+    for (int32 r = 0; r < count;) {
+        int32 rowY = items[r].y;
+        int32 n    = 0;
+        while (r + n < count && abs(items[r + n].y - rowY) <= 8) ++n;
+        MobileMenuItem *row = &items[r];
+        int32 nextY         = r + n < count ? items[r + n].y : rowY + MAX(row[0].h + 12, 24);
+        int32 gap           = nextY - rowY;
+        int32 y             = rowY + shift + extra;
+
+        if (n == 1) {
+            MobileMenuItem *item = row;
+            int32 itemBottom     = y + item->h / 2;
+            Entity *choices[8];
+            int32 choiceCount = MobileMenu_Choices(item->entity, choices);
+            if (choiceCount) { // label + value
+                int32 cx    = FROM_FIXED(choices[0]->position.x - control->startPos.x);
+                int32 cw    = MobileMenu_UIWidth(choices[0]) + MobileMenu_UIHeight(choices[0]); // (slanted ends)
+                int32 bw    = item->w + item->h;
+                int32 left  = MIN(item->x - bw / 2, cx - cw / 2);
+                int32 right = MAX(item->x + bw / 2, cx + cw / 2);
+                if (right - left <= fit) {
+                    MobileMenu_MoveItem(control, item, item->x - (left + right) / 2, y);
+                }
+                else { // value under the label, the pair slanting right like the original rows
+                    int32 dy = MAX(item->h, 16) + 4;
+                    MobileMenu_MoveItem(control, item, -(W >> 1) + 8 + bw / 2, y);
+                    int32 cdx = TO_FIXED((W >> 1) - 8 - cw / 2) - (choices[0]->position.x - control->startPos.x);
+                    int32 cdy = TO_FIXED(dy);
+                    for (int32 c = 0; c < choiceCount; ++c) MobileMenu_MoveBy(choices[c], cdx, cdy, true);
+                    ((EntityUIButton *)item->entity)->firstChoicePos.x += cdx;
+                    ((EntityUIButton *)item->entity)->firstChoicePos.y += cdy;
+                    extra += dy;
+                    itemBottom += dy;
+                }
+            }
+            else {
+                int32 x = MobileMenu_IsClass(item->entity, (Object *)UISlider) ? -69 : 0; // (its bar is to the right)
+                MobileMenu_MoveItem(control, item, x, y);
+            }
+            bottom = MAX(bottom, itemBottom);
+        }
+        else {
+            int32 pitch = 9999, itemW = 0, itemH = 0;
+            for (int32 i = 1; i < n; ++i) pitch = MIN(pitch, row[i].x - row[i - 1].x);
+            for (int32 i = 0; i < n; ++i) {
+                itemW = MAX(itemW, row[i].w);
+                itemH = MAX(itemH, row[i].h);
+            }
+            int32 perRow = n;
+            while (perRow > 1 && (perRow - 1) * pitch + itemW > fit) --perRow;
+            int32 chunks = (n + perRow - 1) / perRow;
+            perRow       = (n + chunks - 1) / chunks;
+            int32 rowH   = MIN(MAX(gap, itemH + 6), itemH + 16);
+            for (int32 c = 0; c < chunks; ++c) {
+                int32 first = c * perRow;
+                int32 cnt   = MIN(perRow, n - first);
+                for (int32 j = 0; j < cnt; ++j)
+                    MobileMenu_MoveItem(control, &row[first + j], (2 * j - (cnt - 1)) * pitch / 2, y + c * rowH);
+            }
+            extra += (chunks - 1) * rowH;
+            bottom = MAX(bottom, y + (chunks - 1) * rowH + itemH / 2);
+        }
+        r += n;
+    }
+
+    // side decorations under everything
+    int32 y = bottom + 8;
+    for (int32 t = 0; t < tailCount; ++t) {
+        MobileMenu_MoveItem(control, &tail[t], 0, y + tail[t].h / 2);
+        y += tail[t].h + 8;
+        bottom = y;
+    }
+
+    // the blue option panel grows to hold the rows
+    if (panel) {
+        int32 pTop    = items[0].y + shift + panelTop;
+        int32 pBottom = bottom + 30;
+        int32 hgt     = MAX(pBottom - pTop, 136);
+        panel->size.x       = TO_FIXED(W);
+        panel->size.y       = TO_FIXED(hgt);
+        panel->position.x   = control->startPos.x;
+        panel->position.y   = control->startPos.y + TO_FIXED(pTop + hgt / 2);
+        panel->startPos     = panel->position;
+        panel->drawPosTop.x = panel->position.x - TO_FIXED((W >> 1) - 66);
+        panel->drawPosTop.y = panel->position.y - TO_FIXED(hgt / 2 - 13);
+        panel->drawPosBottom.x = panel->position.x + TO_FIXED((W >> 1) - (panel->botAlignRight ? 50 : 222));
+        panel->drawPosBottom.y = panel->position.y + TO_FIXED(hgt / 2 - 11);
+        bottom                 = pTop + hgt;
+    }
+
+    // camera: scroll when the menu is taller than the screen
+    if (mmScrollCount >= MM_SCROLL_MAX) {
+        MobileMenu_PlaceTop(control, NULL);
+        return;
+    }
+    MobileMenuScroll *scroll = &mmScroll[mmScrollCount++];
+    memset(scroll, 0, sizeof(*scroll));
+    scroll->control = control;
+    scroll->footerH = MobileMenu_PlaceTop(control, scroll);
+    control->noClamp = true;
+    scroll->min      = control->startPos.y;
+    int32 end        = bottom + 8 + scroll->footerH;
+    scroll->max      = control->startPos.y + (end > (H >> 1) ? TO_FIXED(end - (H >> 1)) : 0);
+    control->position.y  = scroll->min;
+    control->targetPos.y = scroll->min;
+}
+
 // The menus sit on a grid 512 wide and 256 tall in the scene. A portrait screen is taller than 256, and the
 // lists grow downwards, so every row of menus is moved far apart (with everything inside each menu's area).
 #define MM_ROW_SPREAD (2048)
@@ -217,12 +618,36 @@ void MobileMenu_Layout(void)
     MobileMenu_Spread();
 
     EntityUIControl *control;
-    if ((control = MobileMenu_FindControl("Main Menu")))
+    mmConfirmPromptID = -1;
+    if ((control = MobileMenu_FindControl("Main Menu"))) {
+        for (int32 p = 0; p < control->promptCount; ++p) {
+            if (control->prompts[p]->buttonID == 0)
+                mmConfirmPromptID = control->prompts[p]->promptID;
+        }
         MobileMenu_LayoutMainMenu(control);
+    }
     if ((control = MobileMenu_FindControl("Save Select")))
         MobileMenu_LayoutSaveSelect(control);
     if ((control = MobileMenu_FindControl("Encore Mode")))
         MobileMenu_LayoutSaveSelect(control);
+
+    // the rest: reflowed (menus with their own moving parts keep their layout, only heading and prompts move)
+    foreach_all(UIControl, other)
+    {
+        char name[0x40];
+        RSDK.GetCString(name, &other->tag);
+        if (!strcmp(name, "Main Menu") || !strcmp(name, "Save Select") || !strcmp(name, "Encore Mode"))
+            continue;
+        if (!strcmp(name, "Leaderboards") || !strcmp(name, "Replays") || !strncmp(name, "Controls ", 9) && strcmp(name, "Controls KB")
+            && strcmp(name, "Controls WIN")) {
+            MobileMenu_PlaceTop(other, NULL);
+            continue;
+        }
+        MobileMenu_LayoutGeneric(other);
+    }
+#ifdef SMDBG_MENU
+    MobileMenu_Dump();
+#endif
 }
 
 static MobileMenuScroll *MobileMenu_ScrollOf(Entity *control)
@@ -296,6 +721,12 @@ void MobileMenu_Update(void)
     for (int32 i = 0; i < mmScrollCount; ++i) {
         MobileMenuScroll *s     = &mmScroll[i];
         EntityUIControl *control = s->control;
+        control->position.x  = control->startPos.x; // portrait menus never pan sideways
+        control->targetPos.x = control->startPos.x;
+        if (control->targetPos.y < s->min)
+            control->targetPos.y = s->min;
+        if (control->targetPos.y > s->max)
+            control->targetPos.y = s->max;
         if (control->position.y < s->min) {
             control->position.y = control->targetPos.y = s->min;
             if (s == mmTouchScroll)
@@ -429,14 +860,26 @@ static void MobileMenu_DrawSaveSlotCard(EntityUISaveSlot *self, int32 x, int32 y
 }
 
 #ifdef SMDBG_MENU
+// test builds: every menu item's position on the screen (game pixels from the top left) when its menu is shown
 void MobileMenu_Dump(void)
 {
     foreach_all(UIControl, control)
     {
         char tag[0x40];
         RSDK.GetCString(tag, &control->tag);
-        printf("MMDBG control [%s] pos=%d,%d size=%d,%d buttons=%d rows=%d cols=%d\n", tag, control->position.x >> 16, control->position.y >> 16,
-               control->size.x >> 16, control->size.y >> 16, control->buttonCount, control->rowCount, control->columnCount);
+        int32 sx = control->startPos.x - TO_FIXED(ScreenInfo->size.x >> 1);
+        int32 sy = control->startPos.y - TO_FIXED(ScreenInfo->size.y >> 1);
+        printf("MMDBG control [%s] buttons=%d\n", tag, control->buttonCount);
+        for (int32 b = 0; b < control->buttonCount; ++b) {
+            Entity *e = (Entity *)control->buttons[b];
+            if (e)
+                printf("MMDBG   %d class=%d screen=%d,%d\n", b, e->classID, FROM_FIXED(e->position.x - sx), FROM_FIXED(e->position.y - sy));
+        }
+        for (int32 i = RESERVE_ENTITY_COUNT; i < ENTITY_COUNT - TEMPENTITY_COUNT; ++i) {
+            Entity *e = RSDK_GET_ENTITY_GEN(i);
+            if (e->classID && abs(e->position.x - control->startPos.x) <= TO_FIXED(240) && abs(e->position.y - control->startPos.y) <= TO_FIXED(400))
+                printf("MMDBG     ent slot=%d class=%d screen=%d,%d vis=%d\n", i, e->classID, FROM_FIXED(e->position.x - sx), FROM_FIXED(e->position.y - sy), e->visible);
+        }
     }
 }
 #endif

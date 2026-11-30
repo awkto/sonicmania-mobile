@@ -163,7 +163,7 @@ public class RSDK extends GameActivity {
                 int w = r - l, h = b - t;
                 if (w <= 0 || h <= w || (w == or - ol && h == ob - ot) || Prefs.classicMenus(this))
                     return; // classic menus: the menu scene keeps the game screen and the touch controls
-                try { nativeSetMenuScreen(MENU_W, Math.min(640, (MENU_W * h / w) / 16 * 16)); } catch (UnsatisfiedLinkError ignored) {}
+                try { nativeSetMenuScreen(MENU_W, Math.min(800, (MENU_W * h / w) / 16 * 16)); } catch (UnsatisfiedLinkError ignored) {}
             });
             menuPoll.removeCallbacks(menuPollTask);
             menuPoll.post(menuPollTask);
@@ -184,7 +184,7 @@ public class RSDK extends GameActivity {
     }
 
     // ---- portrait touch menus: switch the layout when the engine enters / leaves the menu scene
-    private static final int MENU_W = 256;
+    private static final int MENU_W = 320;
     private static final int TOUCHPAD_B = 1 << 5; // TouchPadInputDevice.hpp
     private AspectFrameLayout gameFrame;
     private boolean menuMode;
