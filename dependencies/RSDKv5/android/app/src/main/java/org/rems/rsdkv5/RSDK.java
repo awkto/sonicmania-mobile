@@ -172,6 +172,7 @@ public class RSDK extends GameActivity {
             if (!Prefs.classicMenus(this)) {
                 menuStartUntil = android.os.SystemClock.uptimeMillis() + 15000;
                 setMenuMode(SCREEN_INTRO);
+                backdrop.holdBlack(); // the fade starts with the logos
             }
             menuPoll.removeCallbacks(menuPollTask);
             menuPoll.post(menuPollTask);
@@ -196,7 +197,8 @@ public class RSDK extends GameActivity {
     private static final int TOUCHPAD_B = 1 << 5, TOUCHPAD_START = 1 << 8; // TouchPadInputDevice.hpp
     private AspectFrameLayout gameFrame;
     private boolean menuMode;
-    private static final int SCREEN_GAME = 0, SCREEN_MENU = 1, SCREEN_INTRO = 2; // nativeMenuActive()
+    private static final int SCREEN_GAME = 0, SCREEN_MENU = 1, SCREEN_INTRO = 2, SCREEN_INTRO_VIDEO = 3; // nativeMenuActive()
+    private boolean videoPlaying;
     private int screenState = SCREEN_GAME;
     private IntroBackdrop backdrop;
     private long menuStartUntil; // start-up: stay full screen until the engine reports (or this time passes)
@@ -206,8 +208,20 @@ public class RSDK extends GameActivity {
         public void run() {
             int state = SCREEN_GAME;
             try { state = nativeMenuActive(); } catch (UnsatisfiedLinkError ignored) {}
-            if (state != SCREEN_GAME)
-                menuStartUntil = 0; // the engine has reported a full screen scene: follow it from now on
+            boolean video = state == SCREEN_INTRO_VIDEO; // the intro video: the bars go black and fade in again
+            if (video) {
+                state = SCREEN_INTRO;
+                if (!videoPlaying && backdrop != null)
+                    backdrop.startFade();
+            }
+            videoPlaying = video;
+            if (state != SCREEN_GAME) {
+                // the engine has reported a full screen scene: follow it from now on. The logos start now (the
+                // launch splash hid the black so far), so the backdrop's black-then-fade starts over here
+                if (menuStartUntil != 0 && state == SCREEN_INTRO && backdrop != null)
+                    backdrop.startFade();
+                menuStartUntil = 0;
+            }
             else if (menuStartUntil != 0 && android.os.SystemClock.uptimeMillis() < menuStartUntil)
                 state = SCREEN_INTRO; // still starting up (the logos come first)
             if (state != screenState)
@@ -354,7 +368,7 @@ public class RSDK extends GameActivity {
     public static native void nativeSetZoom(int lines);
     public static native void nativeSetLooseCamera(int on);
     public static native void nativeSetMenuScreen(int w, int h);
-    public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title
+    public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title, 3 title video
     public static native boolean nativeInLevel();
     public static native boolean nativeMapPause(boolean pause);
     public static native String nativeMapInfo();

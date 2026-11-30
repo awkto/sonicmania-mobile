@@ -488,19 +488,21 @@ function startMenuMode() {
   if (!Module._web_set_menu_screen) return;
   menuScreen();
   addEventListener('resize', menuScreen);
-  // engine state: 0 level (touch panel), 1 menu (full screen), 2 logos / title (centred on the backdrop).
+  // engine state: 0 level (touch panel), 1 menu (full screen), 2 logos / title (centred on the backdrop), 3 title video.
   // Start as the intro (no controls flash before the logos) until the engine first reports, or 15 s pass.
   let state = -1, startUntil = Date.now() + 15000;
   const apply = (st) => {
     state = st;
     document.body.classList.toggle('menu', st === 1);
-    document.body.classList.toggle('intro', st === 2);
+    document.body.classList.toggle('intro', st === 2 || st === 3);
+    document.body.classList.toggle('introvideo', st === 3); // the intro video: the bars go black and fade in again
     if (controls) { if (st) controls.release(); else controls.resize(); }
   };
   apply(2);
+  document.body.classList.add('introhold'); // the backdrop stays black until the logos start
   setInterval(() => {
     let now = Module._web_menu_active() | 0;
-    if (now) startUntil = 0;
+    if (now) { startUntil = 0; document.body.classList.remove('introhold'); }
     else if (startUntil && Date.now() < startUntil) now = 2;
     if (now !== state) apply(now);
   }, 100);

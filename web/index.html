@@ -45,11 +45,14 @@
   /* logos / intro video / title: the game screen centred on a backdrop (drawn here, no game art), no panel */
   body.intro #app { justify-content: center; }
   body.intro #controls { display: none; }
-  /* the backdrop fades in from black over 2 s (with the logos / intro video) */
+  /* the backdrop starts black and fades in after 2 s (with the logos / intro video) */
   body.intro #app::before { content: ''; position: absolute; inset: 0; background: #000; pointer-events: none;
-    animation: sm-intro-fade 2s ease-in forwards; }
+    animation: sm-intro-fade 1.5s ease-in 2s forwards; }
   body.intro #screen { z-index: 1; }
+  body.intro.introvideo #app::before { animation-name: sm-intro-fade-v; } /* (new name: the fade starts over) */
+  body.intro.introhold #app::before { animation: none; opacity: 1; } /* until the logos start */
   @keyframes sm-intro-fade { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes sm-intro-fade-v { from { opacity: 1; } to { opacity: 0; } }
   body.intro.bg-sky #app { background: linear-gradient(#10289a, #78c4f4 50%, #1860d8 50%, #08185a); }
   body.intro.bg-menu #app { background:
       radial-gradient(circle at 45% 17%, transparent 0 calc(55vw - 4px), #96a6b8 calc(55vw - 4px) calc(55vw + 4px), transparent calc(55vw + 4px)),

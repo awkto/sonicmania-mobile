@@ -128,7 +128,13 @@ EMSCRIPTEN_KEEPALIVE void web_set_aspect(int32 baseW, int32 winW, int32 winH)
 
 // portrait touch menus: screen size for the menu scene and the canvas size that fills the display (w = 0: off)
 EMSCRIPTEN_KEEPALIVE void web_set_menu_screen(int32 w, int32 h, int32 winW, int32 winH) { SM_SetMenuScreen(w, h, winW, winH); }
-EMSCRIPTEN_KEEPALIVE int32 web_menu_active() { return smMenuActive; }
+// 0 game, 1 menu, 2 intro (logos / title), 3 intro while a video plays (the page restarts the backdrop fade)
+EMSCRIPTEN_KEEPALIVE int32 web_menu_active()
+{
+    if (smMenuActive == 2 && sceneInfo.state == ENGINESTATE_VIDEOPLAYBACK)
+        return 3;
+    return smMenuActive;
+}
 
 // silence music/sfx in the viewer
 EMSCRIPTEN_KEEPALIVE void web_map_mute()

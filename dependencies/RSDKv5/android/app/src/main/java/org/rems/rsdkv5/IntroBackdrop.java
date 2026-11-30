@@ -31,12 +31,36 @@ final class IntroBackdrop extends Drawable {
         ring.setStyle(Paint.Style.STROKE);
     }
 
-    private static final long FADE_MS = 2000;
-    private long fadeStart; // fades in from black (with the logos / intro video)
+    // black first, then fades in to the pattern (with the logos / intro video). Frame callbacks drive the
+    // redraws, timed by the clock: invalidating from draw() alone stalled part way (the bars stayed grey), and
+    // an animator is skipped when the phone's animations are reduced or off.
+    private static final long FADE_DELAY_MS = 2000, FADE_MS = 1500;
+    private float shown = 1f; // 0 = black, 1 = the pattern
+    private long fadeStart;
+    private final android.view.Choreographer.FrameCallback fadeFrame = new android.view.Choreographer.FrameCallback() {
+        @Override
+        public void doFrame(long frameTimeNanos) {
+            long t = android.os.SystemClock.uptimeMillis() - fadeStart - FADE_DELAY_MS;
+            shown  = t <= 0 ? 0f : Math.min(1f, t / (float) FADE_MS);
+            invalidateSelf();
+            if (shown < 1f)
+                android.view.Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    /** black until startFade() (app start: the logos have not begun yet) */
+    void holdBlack() {
+        android.view.Choreographer.getInstance().removeFrameCallback(fadeFrame);
+        shown = 0f;
+        invalidateSelf();
+    }
 
     void startFade() {
+        android.view.Choreographer.getInstance().removeFrameCallback(fadeFrame);
         fadeStart = android.os.SystemClock.uptimeMillis();
+        shown     = 0f;
         invalidateSelf();
+        android.view.Choreographer.getInstance().postFrameCallback(fadeFrame);
     }
 
     void setStyle(int style) {
@@ -51,17 +75,16 @@ final class IntroBackdrop extends Drawable {
         Rect b = getBounds();
         float w = b.width(), h = b.height();
         fill.setShader(null);
+        fill.setColor(Color.BLACK); // opaque: the fade overlay below leaves the paint see-through otherwise
         switch (style) {
             case MENU_YELLOW: drawMenu(c, b, w, h); break;
             case TITLE_BANDS: drawBands(c, b, w, h); break;
             default: drawSky(c, b, w, h); break;
         }
-        long t = android.os.SystemClock.uptimeMillis() - fadeStart;
-        if (fadeStart != 0 && t < FADE_MS) {
+        if (shown < 1f) {
             fill.setShader(null);
-            fill.setColor(Color.argb((int) (255 * (1 - t / (float) FADE_MS)), 0, 0, 0));
+            fill.setColor(Color.argb((int) (255 * (1f - shown)), 0, 0, 0));
             c.drawRect(b, fill);
-            invalidateSelf(); // next frame of the fade
         }
     }
 
