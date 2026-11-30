@@ -68,10 +68,21 @@ void LogoSetup_StageLoad(void)
     }
 }
 
+// sonicmania-mobile: a new touch on the screen (skips the logos like a button press)
+static bool32 LogoSetup_NewTap(void)
+{
+    static int32 touchedPrev = 0;
+    bool32 tap  = TouchInfo->count && !touchedPrev;
+    touchedPrev = TouchInfo->count;
+    return tap;
+}
+
 bool32 LogoSetup_ImageCallback(void)
 {
-    if (LogoSetup->timer > 120
-        && (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyStart.press || LogoSetup->timer >= 300)) {
+    bool32 tap = LogoSetup_NewTap();
+    if ((LogoSetup->timer > 120
+         && (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyStart.press || LogoSetup->timer >= 300))
+        || (LogoSetup->timer > 30 && tap)) {
         return true;
     }
 
@@ -121,7 +132,8 @@ void LogoSetup_State_FadeToNextLogos(void)
 {
     RSDK_THIS(LogoSetup);
 
-    if (++self->timer > 120 || (self->timer > 30 && ControllerInfo->keyStart.press)) {
+    bool32 tap = LogoSetup_NewTap();
+    if (++self->timer > 120 || (self->timer > 30 && (ControllerInfo->keyStart.press || tap))) {
         self->timer     = 0;
         self->state     = LogoSetup_State_NextLogos;
         self->stateDraw = LogoSetup_Draw_Fade;

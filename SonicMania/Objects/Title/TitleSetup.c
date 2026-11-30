@@ -13,8 +13,8 @@ void TitleSetup_Update(void)
 {
     RSDK_THIS(TitleSetup);
 
-    // sonicmania-mobile: any button during the title intro goes straight to the menu
-    // (WaitForEnter does the usual input-slot assignment + scene change)
+    // sonicmania-mobile: any button (or a tap) during the title intro goes straight to the menu
+    // (WaitForEnter does the usual input-slot assignment + scene change; a tap there counts on release)
     if (self->state == TitleSetup_State_Wait || self->state == TitleSetup_State_AnimateUntilFlash || self->state == TitleSetup_State_FlashIn
         || self->state == TitleSetup_State_WaitForSonic || self->state == TitleSetup_State_SetupLogo
 #if MANIA_USE_PLUS
@@ -22,7 +22,8 @@ void TitleSetup_Update(void)
 #endif
     ) {
         if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyX.press
-            || ControllerInfo->keyY.press || ControllerInfo->keyZ.press || ControllerInfo->keyStart.press || ControllerInfo->keySelect.press)
+            || ControllerInfo->keyY.press || ControllerInfo->keyZ.press || ControllerInfo->keyStart.press || ControllerInfo->keySelect.press
+            || TouchInfo->count)
             self->state = TitleSetup_State_WaitForEnter;
     }
 
@@ -139,7 +140,12 @@ void TitleSetup_CheckCheatCode(void)
 
 bool32 TitleSetup_VideoSkipCB(void)
 {
-    if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyStart.press) {
+    // sonicmania-mobile: a tap on the screen skips the intro video too, at any time
+    static int32 touchedPrev = 0;
+    bool32 tap  = TouchInfo->count && !touchedPrev;
+    touchedPrev = TouchInfo->count;
+
+    if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyStart.press || tap) {
         Music_Stop();
         return true;
     }
