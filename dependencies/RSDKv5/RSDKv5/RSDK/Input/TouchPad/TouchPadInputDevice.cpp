@@ -13,6 +13,14 @@ void RSDK::SKU::InputDeviceTouchPad::UpdateInput()
 
     int32 changedButtons = ~this->prevButtonMask & (this->prevButtonMask ^ this->buttonMask);
 
+    // A tap on the touch menus or the title (portrait touch shells only: smMenuActive) is not a button press,
+    // but it is this player's input: count it as this device's, so "the device that started the game" (player 1)
+    // is the touch pad and not an idle keyboard. Otherwise the touch pad is left free and player 2 (Tails) takes it.
+    bool32 tapped = smMenuActive && touchInfo.count && !this->prevTouch;
+    this->prevTouch = touchInfo.count;
+    if (tapped)
+        changedButtons |= TOUCHPAD_A;
+
     if (changedButtons)
         this->inactiveTimer[0] = 0;
     else
@@ -23,7 +31,7 @@ void RSDK::SKU::InputDeviceTouchPad::UpdateInput()
     else
         ++this->inactiveTimer[1];
 
-    this->anyPress = changedButtons != 0;
+    this->anyPress = (changedButtons & ~(tapped ? TOUCHPAD_A : 0)) != 0;
 
     this->ProcessInput(CONT_ANY);
 }
@@ -59,6 +67,7 @@ RSDK::SKU::InputDeviceTouchPad *RSDK::SKU::InitTouchPadInputDevice(uint32 id)
 
     device->buttonMask     = 0;
     device->prevButtonMask = 0;
+    device->prevTouch      = 0;
     device->active         = true;
     device->disabled       = false;
     // present as an Xbox-layout pad so in-game prompts show A/B/X/Y like the on-screen buttons

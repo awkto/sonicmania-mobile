@@ -27,6 +27,7 @@ struct InputDeviceTouchPad : InputDevice {
 
     int32 buttonMask;
     int32 prevButtonMask;
+    int32 prevTouch; // screen touched last frame (taps on the touch menus count as this device)
 };
 
 InputDeviceTouchPad *InitTouchPadInputDevice(uint32 id);
