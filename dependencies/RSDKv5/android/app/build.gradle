@@ -14,8 +14,8 @@ android {
         applicationId "dev.awkto.sonicmania"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 803
-        versionName "0.8.3"
+        versionCode 804
+        versionName "0.8.4"
         manifestPlaceholders = [appLabel: "Mania Mobile"]
         // preview builds install next to the release (own app id, own data): ./gradlew assembleRelease -PPREVIEW
         if (project.hasProperty("PREVIEW")) {
