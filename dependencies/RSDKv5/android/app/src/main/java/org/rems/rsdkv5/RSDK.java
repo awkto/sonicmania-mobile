@@ -193,7 +193,7 @@ public class RSDK extends GameActivity {
 
     // ---- portrait touch menus: switch the layout when the engine enters / leaves the menu scene
     private static final int MENU_W = 320;
-    private static final int TOUCHPAD_B = 1 << 5; // TouchPadInputDevice.hpp
+    private static final int TOUCHPAD_B = 1 << 5, TOUCHPAD_START = 1 << 8; // TouchPadInputDevice.hpp
     private AspectFrameLayout gameFrame;
     private boolean menuMode;
     private static final int SCREEN_GAME = 0, SCREEN_MENU = 1, SCREEN_INTRO = 2; // nativeMenuActive()
@@ -231,9 +231,13 @@ public class RSDK extends GameActivity {
         gameFrame.requestLayout();
     }
 
-    // Back in the menus = the game's back button (B) for a moment
+    // Android Back never leaves the app (the back gesture used to send it to the home screen mid-level):
+    // in a stage it pauses (START for a moment), anywhere else it is the game's back button (B)
     private void menuBack() {
-        try { nativeSetTouchPad(TOUCHPAD_B); } catch (UnsatisfiedLinkError e) { return; }
+        boolean level = false;
+        try { level = nativeInLevel(); } catch (UnsatisfiedLinkError ignored) {}
+        int mask = level ? TOUCHPAD_START : TOUCHPAD_B;
+        try { nativeSetTouchPad(mask); } catch (UnsatisfiedLinkError e) { return; }
         menuPoll.postDelayed(() -> { try { nativeSetTouchPad(0); } catch (UnsatisfiedLinkError ignored) {} }, 80);
     }
 
@@ -349,6 +353,7 @@ public class RSDK extends GameActivity {
     public static native void nativeSetLooseCamera(int on);
     public static native void nativeSetMenuScreen(int w, int h);
     public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title
+    public static native boolean nativeInLevel();
     public static native boolean nativeMapPause(boolean pause);
     public static native String nativeMapInfo();
     public static native void nativeMapRender(int layer, int px, int py, int w, int h, int shift, int[] out);
@@ -380,7 +385,7 @@ public class RSDK extends GameActivity {
                 mapOverlay.close();
             return true;
         }
-        if (menuMode && e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+        if (e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP)
                 menuBack();
             return true;
@@ -394,11 +399,7 @@ public class RSDK extends GameActivity {
             mapOverlay.close();
             return;
         }
-        if (menuMode) {
-            menuBack();
-            return;
-        }
-        super.onBackPressed();
+        menuBack();
     }
 
     // ---- file access for the engine (paths are relative to baseDir) ---------------------------

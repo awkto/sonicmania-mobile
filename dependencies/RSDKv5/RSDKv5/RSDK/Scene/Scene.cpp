@@ -48,6 +48,7 @@ static volatile int32 smMenuPending = 0; // set when SM_SetMenuScreen changed th
 static int32 smMenuW = 0, smMenuH = 0;    // portrait menu screen (0 = menus keep the game size)
 static int32 smMenuWinW = 0, smMenuWinH = 0, smGameWinW = 0, smGameWinH = 0;
 int32 RSDK::smMenuActive = 0;
+int32 RSDK::smInLevel    = 0; // a Mania / Encore Mode stage is running (Android Back = pause there)
 void RSDK::SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH)
 {
     w &= ~3;
@@ -109,6 +110,7 @@ void RSDK::SM_ApplySceneZoom()
 
     const char *cat = sceneInfo.listCategory[sceneInfo.activeCategory].name;
     bool32 level    = !strcmp(cat, "Mania Mode") || !strcmp(cat, "Encore Mode");
+    smInLevel       = level;
     int32 h         = level ? smZoomLines : SCREEN_YSIZE;
     int32 w         = ((smBaseW * h / SCREEN_YSIZE) + 3) & ~3;
     if (w > SCREEN_XMAX) w = SCREEN_XMAX;

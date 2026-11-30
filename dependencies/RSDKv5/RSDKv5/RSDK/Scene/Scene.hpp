@@ -188,6 +188,7 @@ extern int32 smLooseCamera;
 void SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH);
 void SM_SetGameWindow(int32 winW, int32 winH);
 extern int32 smMenuActive;
+extern int32 smInLevel; // a Mania / Encore Mode stage is running
 #if RETRO_RENDERDEVICE_SDL2 || RETRO_RENDERDEVICE_EGL
 void SM_UpdateViewport(); // SDL2RenderDevice.cpp / EGLRenderDevice.cpp: picture rectangle after a size change
 #endif
