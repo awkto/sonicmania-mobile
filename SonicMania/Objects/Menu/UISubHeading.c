@@ -262,7 +262,10 @@ void UISubHeading_SaveSel_MenuUpdateCB(void)
             }
         }
 
-        if (!showPrompt) {
+        if (!prompt) {
+            // sonicmania-mobile: (no delete prompt found: returning from a stage crashed here)
+        }
+        else if (!showPrompt) {
             if ((self == ManiaModeMenu->saveSelectMenu && self->lastButtonID == 8)
                 || (self == ManiaModeMenu->encoreSaveSelect && !self->lastButtonID)) {
                 prompt->visible = false;

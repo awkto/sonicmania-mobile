@@ -631,6 +631,24 @@ void MobileMenu_Layout(void)
     if ((control = MobileMenu_FindControl("Encore Mode")))
         MobileMenu_LayoutSaveSelect(control);
 
+    // the save menus' delete prompts are found by position when the menus are set up; the portrait layout moves
+    // them into the footer, so look them up from the menus' own prompt lists (a NULL one crashed on return
+    // from a stage)
+#if MANIA_USE_PLUS
+    EntityUIControl *saveMenus[2] = { ManiaModeMenu->saveSelectMenu, ManiaModeMenu->encoreSaveSelect };
+    for (int32 m = 0; m < 2; ++m) {
+        EntityUIControl *menu = saveMenus[m];
+        for (int32 p = 0; menu && p < menu->promptCount; ++p) {
+            if (menu->prompts[p] && menu->prompts[p]->buttonID == 2) {
+                if (m == 0 && !ManiaModeMenu->delSavePrompt)
+                    ManiaModeMenu->delSavePrompt = menu->prompts[p];
+                if (m == 1 && !ManiaModeMenu->delSavePrompt_Encore)
+                    ManiaModeMenu->delSavePrompt_Encore = menu->prompts[p];
+            }
+        }
+    }
+#endif
+
     // the rest: reflowed (menus with their own moving parts keep their layout, only heading and prompts move)
     foreach_all(UIControl, other)
     {
