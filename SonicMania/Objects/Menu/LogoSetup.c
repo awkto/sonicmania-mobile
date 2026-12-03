@@ -16,7 +16,7 @@ ObjectLogoSetup *LogoSetup;
 typedef struct {
     int32 magic;     // DIRECTSTART_MAGIC
     int32 version;   // 1
-    int32 slot;      // Mania Mode save slot 0..7
+    int32 slot;      // Mania Mode save slot 0..7, -1 = no save (a new game that is not saved)
     int32 newGame;   // 1: a new game in the slot (it is overwritten)
     int32 character; // new game: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Mighty, 5 Ray (4, 5 only with Plus)
     int32 zone;      // a finished save: the zone to play (0 Green Hill .. 11 Titanic Monarch), -1 = its own
@@ -39,21 +39,26 @@ static void LogoSetup_DirectStart_Saved(bool32 success)
 static void LogoSetup_DirectStart_Go(bool32 success)
 {
     LogoSetup_DirectStartRequest *rq = &directStart;
-    int32 slot                        = rq->slot & 7;
+    bool32 noSave                     = rq->slot < 0;
+    int32 slot                        = noSave ? NO_SAVE_SLOT : (rq->slot & 7);
     SaveRAM *saveRAM                  = (SaveRAM *)SaveGame_GetDataPtr(slot, false);
 
     TimeAttackData_Clear();
     globals->gameMode   = MODE_MANIA;
     globals->saveSlotID = slot;
     globals->medalMods  = 0;
+    if (noSave) {
+        memset(globals->noSaveSlot, 0, 0x400);
+        globals->continues = 0;
+    }
 
     int32 frame = rq->character;
     if (frame < 0 || frame > 5 || (frame >= 4 && !API.CheckDLC(DLC_PLUS)))
         frame = 0;
 
-    bool32 newGame = rq->newGame || saveRAM->saveState == SAVEGAME_BLANK;
+    bool32 newGame = noSave || rq->newGame || saveRAM->saveState == SAVEGAME_BLANK;
     int32 zone     = 0;
-    if (newGame) {
+    if (newGame && !noSave) {
         memset(saveRAM, 0, 0x400);
         saveRAM->saveState         = SAVEGAME_INPROGRESS;
         saveRAM->characterID       = frame;
@@ -98,7 +103,13 @@ static void LogoSetup_DirectStart_Go(bool32 success)
         int32 resume = SaveGame_GetResumeIndex(saveRAM, zone, false, frame);
         SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetManiaListPos(zone, ACT_1, frame);
     }
-    SaveGame_SaveFile(LogoSetup_DirectStart_Saved);
+    if (noSave) {
+        globals->initCoolBonus = false;
+        LogoSetup_DirectStart_Saved(true);
+    }
+    else {
+        SaveGame_SaveFile(LogoSetup_DirectStart_Saved);
+    }
 }
 
 static void LogoSetup_DirectStart_Loaded(int32 status)
