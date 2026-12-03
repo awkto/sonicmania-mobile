@@ -76,6 +76,13 @@ for example next to other RSDK engines in one Android app. These CMake options l
 | `RETRO_ANDROID_JNI_CLASS` | `org.rems.rsdkv5.RSDK` | Android: the Java class with the engine's `native` methods and callbacks |
 | `RETRO_ANDROID_FINISH_ON_EXIT` | `OFF` | Android: finish the activity when the engine's loop ends (the game's Exit) |
 
+**Direct start** (any platform): a launcher with its own save select can have the game skip its menus and start a Mania
+Mode save slot at once. Before starting the engine it writes `DirectStart.bin` into the game's user folder: eight
+little-endian `int32`s, the magic `0x54525344` ("DSRT"), version `1`, the slot (0-7, or -1 for a game without saving), new game
+(1 = start the slot over), the character of a new game (0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Mighty, 5 Ray: Mighty
+and Ray only with Plus), the zone of a finished save (0-11, -1 = its own) and two zeros. On the first logos the game reads it,
+clears it, and does what its save select does for that slot. Without the file nothing changes.
+
 The embedding app provides the activity (a `GameActivity` with the methods `RSDK.java` has for the engine: `getFD`,
 `writeLog`, the loading icon, `setPixSize`, the `fs*` file walk) and decides where the game folder is.
 
