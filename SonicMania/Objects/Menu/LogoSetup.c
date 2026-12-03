@@ -9,9 +9,120 @@
 
 ObjectLogoSetup *LogoSetup;
 
+#if MANIA_USE_PLUS
+// sonicmania-mobile: direct start. A launcher that has its own save select can ask the game to skip its menus and start a
+// Mania Mode save slot at once (continue it, or a new game with a character): it writes DirectStart.bin into the game's user
+// folder before the engine starts. The request is used once (the game clears it); without the file nothing changes.
+typedef struct {
+    int32 magic;     // DIRECTSTART_MAGIC
+    int32 version;   // 1
+    int32 slot;      // Mania Mode save slot 0..7
+    int32 newGame;   // 1: a new game in the slot (it is overwritten)
+    int32 character; // new game: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Mighty, 5 Ray (4, 5 only with Plus)
+    int32 zone;      // a finished save: the zone to play (0 Green Hill .. 11 Titanic Monarch), -1 = its own
+    int32 reserved[2];
+} LogoSetup_DirectStartRequest;
+#define DIRECTSTART_MAGIC (0x54525344) // "DSRT"
+static LogoSetup_DirectStartRequest directStart;
+static LogoSetup_DirectStartRequest directStartClear;
+static bool32 directStartChecked = false;
+static bool32 directStartPending = false;
+
+static void LogoSetup_DirectStart_Cleared(int32 status) {}
+
+static void LogoSetup_DirectStart_Saved(bool32 success) { RSDK.LoadScene(); }
+
+static void LogoSetup_DirectStart_Go(bool32 success)
+{
+    LogoSetup_DirectStartRequest *rq = &directStart;
+    int32 slot                        = rq->slot & 7;
+    SaveRAM *saveRAM                  = (SaveRAM *)SaveGame_GetDataPtr(slot, false);
+
+    TimeAttackData_Clear();
+    globals->gameMode   = MODE_MANIA;
+    globals->saveSlotID = slot;
+    globals->medalMods  = 0;
+
+    int32 frame = rq->character;
+    if (frame < 0 || frame > 5 || (frame >= 4 && !API.CheckDLC(DLC_PLUS)))
+        frame = 0;
+
+    bool32 newGame = rq->newGame || saveRAM->saveState == SAVEGAME_BLANK;
+    int32 zone     = 0;
+    if (newGame) {
+        memset(saveRAM, 0, 0x400);
+        saveRAM->saveState         = SAVEGAME_INPROGRESS;
+        saveRAM->characterID       = frame;
+        saveRAM->zoneID            = 0;
+        saveRAM->lives             = 3;
+        saveRAM->collectedEmeralds = 0;
+        saveRAM->continues         = 0;
+    }
+    else {
+        frame              = saveRAM->characterID;
+        globals->medalMods = saveRAM->medalMods;
+        zone               = saveRAM->zoneID;
+        if (saveRAM->saveState == SAVEGAME_COMPLETE) {
+            SaveGame_ClearCollectedSpecialRings();
+            saveRAM->score    = 0;
+            saveRAM->score1UP = 500000;
+            if (rq->zone >= 0 && rq->zone <= 11)
+                zone = rq->zone;
+        }
+    }
+    saveRAM->medalMods = globals->medalMods;
+
+    switch (frame) {
+        case 0: // Sonic & Tails
+        case 1: globals->playerID = ID_SONIC; break;
+        case 2: globals->playerID = ID_TAILS; break;
+        case 3: globals->playerID = ID_KNUCKLES; break;
+        case 4: globals->playerID = ID_MIGHTY; break;
+        case 5: globals->playerID = ID_RAY; break;
+        default: break;
+    }
+    if (globals->medalMods & MEDAL_ANDKNUCKLES)
+        globals->playerID |= ID_KNUCKLES_ASSIST;
+    else if (!frame)
+        globals->playerID |= ID_TAILS_ASSIST;
+
+    if (newGame) {
+        RSDK.SetScene("Cutscenes", "Angel Island Zone");
+    }
+    else {
+        RSDK.SetScene("Mania Mode", "");
+        int32 resume = SaveGame_GetResumeIndex(saveRAM, zone, false, frame);
+        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetManiaListPos(zone, ACT_1, frame);
+    }
+    directStartPending = false;
+    SaveGame_SaveFile(LogoSetup_DirectStart_Saved);
+}
+
+static void LogoSetup_DirectStart_Loaded(int32 status)
+{
+    if (status != STATUS_OK || directStart.magic != DIRECTSTART_MAGIC || directStart.version != 1) {
+        directStartPending = false;
+        return;
+    }
+    memset(&directStartClear, 0, sizeof(directStartClear));
+    API_SaveUserFile("DirectStart.bin", &directStartClear, sizeof(directStartClear), LogoSetup_DirectStart_Cleared, false);
+    Options_LoadFile(Options_LoadCallback);
+    if (!SaveGame->saveRAM)
+        SaveGame->saveRAM = (SaveRAM *)globals->noSaveSlot;
+    SaveGame_LoadFile(LogoSetup_DirectStart_Go);
+}
+#endif
+
 void LogoSetup_Update(void)
 {
     RSDK_THIS(LogoSetup);
+
+#if MANIA_USE_PLUS
+    // sonicmania-mobile: a direct start is being read (at most 2 s, then the logos go on as usual)
+    static int32 directStartWait = 0;
+    if (directStartPending && ++directStartWait < 120)
+        return;
+#endif
 
     StateMachine_Run(self->state);
 
@@ -46,6 +157,16 @@ void LogoSetup_Create(void *data)
 
 void LogoSetup_StageLoad(void)
 {
+#if MANIA_USE_PLUS
+    // sonicmania-mobile: a direct start request (once per run, the first time the logos load)
+    if (!directStartChecked) {
+        directStartChecked = true;
+        directStartPending = true;
+        memset(&directStart, 0, sizeof(directStart));
+        API_LoadUserFile("DirectStart.bin", &directStart, sizeof(directStart), LogoSetup_DirectStart_Loaded);
+    }
+#endif
+
     LogoSetup->sfxSega = RSDK.GetSfx("Stage/Sega.wav");
     RSDK.ResetEntitySlot(0, LogoSetup->classID, NULL);
     UIPicture->aniFrames = RSDK.LoadSpriteAnimation("Logos/Logos.bin", SCOPE_STAGE);
