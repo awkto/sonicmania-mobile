@@ -120,7 +120,6 @@ static void LogoSetup_DirectStart_Loaded(int32 status)
     }
     memset(&directStartClear, 0, sizeof(directStartClear));
     API_SaveUserFile("DirectStart.bin", &directStartClear, sizeof(directStartClear), LogoSetup_DirectStart_Cleared, false);
-    Options_LoadFile(Options_LoadCallback);
     if (!SaveGame->saveRAM)
         SaveGame->saveRAM = (SaveRAM *)globals->noSaveSlot;
     SaveGame_LoadFile(LogoSetup_DirectStart_Go);
