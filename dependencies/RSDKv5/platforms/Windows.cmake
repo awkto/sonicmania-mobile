@@ -97,7 +97,7 @@ elseif(RETRO_SUBSYSTEM STREQUAL "VK")
     )
 elseif(RETRO_SUBSYSTEM STREQUAL "SDL2")
     find_package(SDL2 CONFIG REQUIRED) # i ain't setting this up all the way
-    target_link_libraries(${RETRO_TARGET} 
+    target_link_libraries(${RETRO_TARGET}
         $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
         $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     )
