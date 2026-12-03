@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # sonicmania-mobile: WebAssembly build (emcmake cmake ... -DPLATFORM=Emscripten -DRETRO_SUBSYSTEM=SDL2 -DGAME_STATIC=ON)
-add_executable(RetroEngine ${RETRO_FILES})
+add_executable(${RETRO_TARGET} ${RETRO_FILES})
 
 set(RETRO_SUBSYSTEM "SDL2" CACHE STRING "The subsystem to use" FORCE)
 set(DEP_PATH android)            # reuse the vendored libogg/libtheora sources
@@ -10,8 +10,8 @@ set(OGG_FLAGS -O3 -w)
 set(THEORA_FLAGS -O3 -w)
 
 set(EM_FLAGS -sUSE_SDL=2)
-target_compile_options(RetroEngine PRIVATE ${EM_FLAGS})
-target_link_options(RetroEngine PRIVATE
+target_compile_options(${RETRO_TARGET} PRIVATE ${EM_FLAGS})
+target_link_options(${RETRO_TARGET} PRIVATE
     ${EM_FLAGS}
     -sASYNCIFY=1
     -sASYNCIFY_IGNORE_INDIRECT=1
@@ -30,4 +30,4 @@ target_link_options(RetroEngine PRIVATE
     -sEXPORTED_RUNTIME_METHODS=callMain,FS,IDBFS,UTF8ToString,HEAPU8
     -lidbfs.js
 )
-set_target_properties(RetroEngine PROPERTIES SUFFIX ".js")
+set_target_properties(${RETRO_TARGET} PROPERTIES SUFFIX ".js")

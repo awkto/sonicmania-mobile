@@ -63,6 +63,22 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew assembleRelease
 ```
 
+### Embedding the engine in another app
+
+Another app can build the engine and the game from its own CMake project (`add_subdirectory` of this repository's root),
+for example next to other RSDK engines in one Android app. These CMake options leave the usual build unchanged by default:
+
+| Option | Default | What it does |
+|---|---|---|
+| `RETRO_TARGET` | `RetroEngine` | the engine's CMake target; on Android also the library name (`lib<RETRO_TARGET>.so`) |
+| `RETRO_DEP_PREFIX` | `lib` | prefix of the ogg / theora targets built from source (`<prefix>ogg`, `<prefix>theora`) |
+| `RETRO_EXTRA_SOURCES` | (none) | more sources built into the engine, such as the app's own JNI bridge; defines `RETRO_EMBED_HOOKS=1` |
+| `RETRO_ANDROID_JNI_CLASS` | `org.rems.rsdkv5.RSDK` | Android: the Java class with the engine's `native` methods and callbacks |
+| `RETRO_ANDROID_FINISH_ON_EXIT` | `OFF` | Android: finish the activity when the engine's loop ends (the game's Exit) |
+
+The embedding app provides the activity (a `GameActivity` with the methods `RSDK.java` has for the engine: `getFD`,
+`writeLog`, the loading icon, `setPixSize`, the `fs*` file walk) and decides where the game folder is.
+
 ### Windows and Linux
 
 One executable with the game linked in, using SDL2 (the same back end as the web build).

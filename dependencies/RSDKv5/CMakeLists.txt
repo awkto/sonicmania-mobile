@@ -12,6 +12,20 @@ set(RETRO_MOD_LOADER_VER 2 CACHE STRING "Sets the mod loader version. Defaults t
 
 option(RETRO_DISABLE_LOG "Disables the log. Defaults to OFF." OFF)
 
+# sonicmania-mobile: embedding the engine in another app's CMake build (e.g. next to other RSDK engines in one Android
+# app). The defaults build the usual targets and app unchanged.
+#  RETRO_TARGET            the engine's CMake target (on Android also the library name: lib<RETRO_TARGET>.so)
+#  RETRO_DEP_PREFIX        prefix of the ogg / theora static targets built from source (<prefix>ogg, <prefix>theora)
+#  RETRO_EXTRA_SOURCES     more sources built into the engine (an embedding app's bridge); defines RETRO_EMBED_HOOKS=1
+#  RETRO_ANDROID_JNI_CLASS Android: the Java class the engine's JNI functions belong to (androidHelpers.cpp)
+#  RETRO_ANDROID_FINISH_ON_EXIT  Android: finish the activity when the engine's loop ends (e.g. the game's Exit), so the
+#                          app can go back to its own screen instead of showing a stopped surface
+set(RETRO_TARGET "RetroEngine" CACHE STRING "The engine's CMake target name.")
+set(RETRO_DEP_PREFIX "lib" CACHE STRING "Prefix of the ogg / theora targets built from source.")
+set(RETRO_EXTRA_SOURCES "" CACHE STRING "More sources built into the engine (an embedding app's bridge).")
+set(RETRO_ANDROID_JNI_CLASS "org.rems.rsdkv5.RSDK" CACHE STRING "Android: the Java class of the engine's JNI functions.")
+option(RETRO_ANDROID_FINISH_ON_EXIT "Android: finish the activity when the engine's loop ends." OFF)
+
 set(RETRO_NAME "RSDKv5")
 
 if(RETRO_REVISION STREQUAL "3")
@@ -70,33 +84,38 @@ include(platforms/${PLATFORM}.cmake)
 # Set C++ standard after including the platform file since they could override mod loader support
 # which relies on C++17. Otherwise the engine is mostly C++11.
 if(RETRO_MOD_LOADER)
-    set_target_properties(RetroEngine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    set_target_properties(${RETRO_TARGET} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 else()
-    set_target_properties(RetroEngine PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
+    set_target_properties(${RETRO_TARGET} PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 endif()
 
-set_target_properties(RetroEngine PROPERTIES OUTPUT_NAME ${RETRO_OUTPUT_NAME})
+set_target_properties(${RETRO_TARGET} PROPERTIES OUTPUT_NAME ${RETRO_OUTPUT_NAME})
+
+if(RETRO_EXTRA_SOURCES)
+    target_sources(${RETRO_TARGET} PRIVATE ${RETRO_EXTRA_SOURCES})
+    target_compile_definitions(${RETRO_TARGET} PRIVATE RETRO_EMBED_HOOKS=1)
+endif()
 
 if(COMPILE_OGG)
     set(OGG_DIR dependencies/${DEP_PATH}/libogg)
     add_library(
-        libogg
+        ${RETRO_DEP_PREFIX}ogg
         STATIC
         ${OGG_DIR}/src/bitwise.c
         ${OGG_DIR}/src/framing.c
     )
 
-    target_compile_options(libogg PRIVATE ${OGG_FLAGS})
+    target_compile_options(${RETRO_DEP_PREFIX}ogg PRIVATE ${OGG_FLAGS})
 
-    target_include_directories(libogg PRIVATE ${OGG_DIR}/include)
-    target_include_directories(RetroEngine PRIVATE ${OGG_DIR}/include)
-    target_link_libraries(RetroEngine libogg)
+    target_include_directories(${RETRO_DEP_PREFIX}ogg PRIVATE ${OGG_DIR}/include)
+    target_include_directories(${RETRO_TARGET} PRIVATE ${OGG_DIR}/include)
+    target_link_libraries(${RETRO_TARGET} ${RETRO_DEP_PREFIX}ogg)
 endif()
 
 if(COMPILE_THEORA)
     set(THEORA_DIR dependencies/android/libtheora)
 
-    add_library(libtheora STATIC
+    add_library(${RETRO_DEP_PREFIX}theora STATIC
         ${THEORA_DIR}/lib/analyze.c
         ${THEORA_DIR}/lib/apiwrapper.c
         ${THEORA_DIR}/lib/bitpack.c
@@ -126,14 +145,14 @@ if(COMPILE_THEORA)
         ${THEORA_DIR}/lib/tokenize.c
     )
 
-    target_compile_options(libtheora PRIVATE ${THEORA_FLAGS})
+    target_compile_options(${RETRO_DEP_PREFIX}theora PRIVATE ${THEORA_FLAGS})
 
-    target_include_directories(libtheora PRIVATE ${THEORA_DIR}/include ${OGG_DIR}/include)
-    target_include_directories(RetroEngine PRIVATE ${THEORA_DIR}/include)
-    target_link_libraries(RetroEngine libtheora)
+    target_include_directories(${RETRO_DEP_PREFIX}theora PRIVATE ${THEORA_DIR}/include ${OGG_DIR}/include)
+    target_include_directories(${RETRO_TARGET} PRIVATE ${THEORA_DIR}/include)
+    target_link_libraries(${RETRO_TARGET} ${RETRO_DEP_PREFIX}theora)
 endif()
 
-target_include_directories(RetroEngine PRIVATE
+target_include_directories(${RETRO_TARGET} PRIVATE
     RSDKv5/
     dependencies/all/
     dependencies/all/tinyxml2/
@@ -141,7 +160,7 @@ target_include_directories(RetroEngine PRIVATE
 )
 
 if(DEFINED DEP_PATH)
-    target_include_directories(RetroEngine PRIVATE
+    target_include_directories(${RETRO_TARGET} PRIVATE
         dependencies/${DEP_PATH}/
     )
 endif()
@@ -150,7 +169,7 @@ if(NOT DEFINED GAME_STATIC)
     set(GAME_STATIC OFF)
 endif()
 
-target_compile_definitions(RetroEngine PRIVATE
+target_compile_definitions(${RETRO_TARGET} PRIVATE
     RETRO_REVISION=${RETRO_REVISION}
     RSDK_USE_${RETRO_SUBSYSTEM}=1
     
@@ -167,10 +186,10 @@ target_compile_definitions(RetroEngine PRIVATE
 
 if(WITH_RSDK)
     if(NOT GAME_STATIC)
-        add_custom_command(TARGET RetroEngine POST_BUILD
+        add_custom_command(TARGET ${RETRO_TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:${GAME_NAME}>
-            $<TARGET_FILE_DIR:RetroEngine>)
+            $<TARGET_FILE_DIR:${RETRO_TARGET}>)
     endif()
 
     target_compile_definitions(${GAME_NAME} PRIVATE

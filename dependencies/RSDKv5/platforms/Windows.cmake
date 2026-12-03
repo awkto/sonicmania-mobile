@@ -1,6 +1,6 @@
 project(RetroEngine)
 
-add_executable(RetroEngine WIN32 ${RETRO_FILES})
+add_executable(${RETRO_TARGET} WIN32 ${RETRO_FILES})
 
 set(RETRO_SUBSYSTEM "DX9" CACHE STRING "The subsystem to use")
 option(USE_MINIAUDIO "Whether or not to use MiniAudio or default to XAudio." OFF)
@@ -17,7 +17,7 @@ if(NOT ${Ogg_FOUND})
 else()
     message("found libogg")
     add_library(libogg ALIAS Ogg::ogg)
-    target_link_libraries(RetroEngine libogg)
+    target_link_libraries(${RETRO_TARGET} libogg)
 endif()
 
 # i don't like this but it's what's on vcpkg so
@@ -33,22 +33,22 @@ if(NOT unofficial-theora_FOUND)
     else()
         message("found libtheora")
         add_library(libtheora ALIAS Theora::theora) # my best guess
-        target_link_libraries(RetroEngine libtheora)
+        target_link_libraries(${RETRO_TARGET} libtheora)
     endif()
 else()
     message("found libtheora")
     add_library(libtheora ALIAS unofficial::theora::theora)
-    target_link_libraries(RetroEngine libtheora)
+    target_link_libraries(${RETRO_TARGET} libtheora)
 endif()
 
 if(RETRO_SUBSYSTEM STREQUAL "DX9")
-    target_link_libraries(RetroEngine
+    target_link_libraries(${RETRO_TARGET}
         d3d9
         d3dcompiler
         XInput
     )
 elseif(RETRO_SUBSYSTEM STREQUAL "DX11")
-    target_link_libraries(RetroEngine
+    target_link_libraries(${RETRO_TARGET}
         d3d11
         d3dcompiler
         DXGI
@@ -74,7 +74,7 @@ elseif(RETRO_SUBSYSTEM STREQUAL "OGL")
         add_library(glew ALIAS GLEW::GLEW)
     endif()
 
-    target_link_libraries(RetroEngine
+    target_link_libraries(${RETRO_TARGET}
         glew
         glfw
     )
@@ -90,14 +90,14 @@ elseif(RETRO_SUBSYSTEM STREQUAL "VK")
 
     find_package(Vulkan REQUIRED)
 
-    target_compile_definitions(RetroEngine PRIVATE VULKAN_USE_GLFW=1)
-    target_link_libraries(RetroEngine
+    target_compile_definitions(${RETRO_TARGET} PRIVATE VULKAN_USE_GLFW=1)
+    target_link_libraries(${RETRO_TARGET}
         glfw
         Vulkan::Vulkan
     )
 elseif(RETRO_SUBSYSTEM STREQUAL "SDL2")
     find_package(SDL2 CONFIG REQUIRED) # i ain't setting this up all the way
-    target_link_libraries(RetroEngine 
+    target_link_libraries(${RETRO_TARGET} 
         $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
         $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     )
@@ -109,17 +109,17 @@ if(USE_MINIAUDIO)
     if(RETRO_SUBSYSTEM STREQUAL "DX9" OR RETRO_SUBSYSTEM STREQUAL "DX11")
         message(FATAL_ERROR "portaudio not supported for DX9 and DX11.")
     endif()
-    target_compile_definitions(RetroEngine PRIVATE RETRO_AUDIODEVICE_MINI=1)
+    target_compile_definitions(${RETRO_TARGET} PRIVATE RETRO_AUDIODEVICE_MINI=1)
 endif()
 
-target_compile_definitions(RetroEngine PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(RetroEngine
+target_compile_definitions(${RETRO_TARGET} PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(${RETRO_TARGET}
     winmm
     comctl32
 )
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(RetroEngine PRIVATE -Wno-microsoft-cast -Wno-microsoft-exception-spec)
+    target_compile_options(${RETRO_TARGET} PRIVATE -Wno-microsoft-cast -Wno-microsoft-exception-spec)
 endif()
     
-target_sources(RetroEngine PRIVATE ${RETRO_NAME}/${RETRO_NAME}.rc)
+target_sources(${RETRO_TARGET} PRIVATE ${RETRO_NAME}/${RETRO_NAME}.rc)
