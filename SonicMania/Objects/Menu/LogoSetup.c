@@ -30,7 +30,11 @@ static bool32 directStartPending = false;
 
 static void LogoSetup_DirectStart_Cleared(int32 status) {}
 
-static void LogoSetup_DirectStart_Saved(bool32 success) { RSDK.LoadScene(); }
+static void LogoSetup_DirectStart_Saved(bool32 success)
+{
+    directStartPending = false;
+    RSDK.LoadScene();
+}
 
 static void LogoSetup_DirectStart_Go(bool32 success)
 {
@@ -94,7 +98,6 @@ static void LogoSetup_DirectStart_Go(bool32 success)
         int32 resume = SaveGame_GetResumeIndex(saveRAM, zone, false, frame);
         SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetManiaListPos(zone, ACT_1, frame);
     }
-    directStartPending = false;
     SaveGame_SaveFile(LogoSetup_DirectStart_Saved);
 }
 
@@ -120,7 +123,7 @@ void LogoSetup_Update(void)
 #if MANIA_USE_PLUS
     // sonicmania-mobile: a direct start is being read (at most 2 s, then the logos go on as usual)
     static int32 directStartWait = 0;
-    if (directStartPending && ++directStartWait < 120)
+    if (directStartPending && ++directStartWait < 300)
         return;
 #endif
 
