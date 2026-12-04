@@ -460,7 +460,9 @@ void HUD_Create(void *data)
         RSDK.SetSpriteAnimation(HUD->aniFrames, 9, &self->hyperNumbersAnimator, true, 0);
         RSDK.SetSpriteAnimation(HUD->aniFrames, 2, &self->lifeIconAnimator, true, 0);
 #if MANIA_USE_PLUS
-        RSDK.SetSpriteAnimation(HUD->aniFrames, globals->gameMode == MODE_ENCORE ? 13 : 8, &self->playerIDAnimator, true, 0);
+        // sonicmania-mobile (#37): the free swap shows Encore's swap marker too
+        RSDK.SetSpriteAnimation(HUD->aniFrames, globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_FREE) ? 13 : 8,
+                                &self->playerIDAnimator, true, 0);
         RSDK.SetSpriteAnimation(HUD->aniFrames, 10, &self->thumbsUpIconAnimator, true, 2);
         RSDK.SetSpriteAnimation(HUD->aniFrames, 10, &self->replayClapAnimator, true, 1);
 #else

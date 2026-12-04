@@ -390,12 +390,14 @@ void UISubHeading_SaveButton_ActionCB(void)
 
     if (self->type == UISAVESLOT_NOSAVE || self->isNewSave) {
         if (self->encoreMode && globals->gameMode == MODE_MANIA) {
-            // sonicmania-mobile (#37): Encore levels, Mania rules: straight to Green Hill (the Angel Island Encore
-            // opening is built around the character pool)
-            globals->stock          = ID_NONE;
-            globals->characterFlags = ID_NONE;
-            globals->enableIntro    = false;
-            RSDK.SetScene("Encore Mode", "Green Hill Zone+ 1");
+            // sonicmania-mobile (#37): Encore levels, Mania rules: Angel Island Encore plays as the story has it (Sonic,
+            // then Mighty or Ray from the capsule); the chosen characters take over at Green Hill (EncoreIntro)
+            globals->playerID          = ID_SONIC;
+            globals->stock             = ID_NONE;
+            globals->characterFlags    = ID_NONE;
+            globals->enableIntro       = true;
+            globals->suppressTitlecard = true;
+            RSDK.SetScene("Cutscenes", "Angel Island Zone Encore");
         }
         else if (self->encoreMode) {
             globals->playerID          = ID_SONIC;

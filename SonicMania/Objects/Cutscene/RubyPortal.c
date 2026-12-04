@@ -214,7 +214,8 @@ void RubyPortal_State_Opening(void)
         self->visible = true;
 
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_MANIA)
+        // sonicmania-mobile (#37): on the Encore levels the portals behave as in Encore (AIZ: the opening cutscene)
+        if (globals->gameMode == MODE_MANIA && !isEncoreLevels())
             self->state = RubyPortal_State_Opened;
         else if (!isMainGameMode())
             self->state = RubyPortal_State_Open_WarpDoor;

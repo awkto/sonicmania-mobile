@@ -46,6 +46,7 @@ void AIZRockPile_Update(void)
             }
 
             canBreak |= player->characterID == ID_SONIC && player->superState == SUPERSTATE_SUPER;
+            canBreak |= self->smashSides == AIZROCKPILE_ANYLEAD; // sonicmania-mobile (#37)
             if (!player->sidekick && (canBreak || (player->characterID == ID_KNUCKLES))) {
                 player->position.x = playerX;
                 player->position.y = playerY;
@@ -67,6 +68,7 @@ void AIZRockPile_Update(void)
             canBreak |= player->characterID == ID_MIGHTY && player->state == Player_State_MightyHammerDrop;
             if (player->groundedStore && cMode != CMODE_LWALL && cMode != CMODE_RWALL)
                 canBreak = false;
+            canBreak |= self->smashSides == AIZROCKPILE_ANYLEAD && yVelocity > 0; // sonicmania-mobile (#37)
 
             if (canBreak && !player->sidekick) {
                 player->onGround = false;
@@ -98,6 +100,15 @@ void AIZRockPile_Create(void *data)
     RSDK.SetSpriteAnimation(AIZRockPile->aniFrames, 0, &self->animator, true, self->size + 3);
 
     if (!SceneInfo->inEditor) {
+#if MANIA_USE_PLUS
+        // sonicmania-mobile (#37): Encore levels under Mania rules have no swapping to Mighty on demand (swap NONE, or
+        // a pair without him): a Mighty-only pile gives way to any lead pushing into it or landing on it, so the way on
+        // is never shut (AIZ Encore part 2: the piles at the bottom of the shaft)
+        if (self->onlyMighty && !self->onlyKnux && globals->gameMode != MODE_ENCORE && isEncoreLevels()) {
+            self->onlyMighty = false;
+            self->smashSides = AIZROCKPILE_ANYLEAD; // smashTop/smashSides are only read by the editor
+        }
+#endif
         switch (self->size) {
             case AIZROCKPILE_SMALL:
                 self->size          = 4;

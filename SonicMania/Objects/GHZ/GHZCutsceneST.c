@@ -123,7 +123,7 @@ void GHZCutsceneST_SetupKnuxCutscene(void)
 void GHZCutsceneST_Cutscene_SkipCB(void)
 {
 #if MANIA_USE_PLUS
-    if (globals->gameMode == MODE_ENCORE)
+    if (isEncoreLevels()) // sonicmania-mobile (#37)
         RSDK.SetScene("Encore Mode", "Green Hill Zone+ 1");
     else
 #endif
@@ -312,7 +312,7 @@ bool32 GHZCutsceneST_Cutscene_SetupGHZ1(EntityCutsceneSeq *host)
     RSDK_THIS(GHZCutsceneST);
 
 #if MANIA_USE_PLUS
-    if (globals->gameMode == MODE_ENCORE)
+    if (isEncoreLevels()) // sonicmania-mobile (#37)
         RSDK.SetScene("Encore Mode", "");
     else
 #endif

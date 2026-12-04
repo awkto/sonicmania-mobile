@@ -974,11 +974,23 @@ bool32 EncoreIntro_Cutscene_RubyWarp(EntityCutsceneSeq *host)
     return false;
 }
 
+// sonicmania-mobile (#37): Encore levels under Mania rules play Angel Island as the story has it (Sonic, then Mighty or
+// Ray from the capsule); from Green Hill on, the characters chosen on the save card take over
+static void EncoreIntro_HandOverToSetup(void)
+{
+    if (globals->gameMode != MODE_MANIA)
+        return;
+    SaveGame_ApplySetup(SaveGame_GetSaveRAM());
+    globals->stock          = ID_NONE;
+    globals->characterFlags = ID_NONE;
+}
+
 bool32 EncoreIntro_Cutscene_LoadGHZ(EntityCutsceneSeq *host)
 {
     RSDK_THIS(EncoreIntro);
     Player->playerCount = 2;
     SaveGame_SavePlayerState();
+    EncoreIntro_HandOverToSetup();
     SaveGame_GetSaveRAM()->saveState = SAVEGAME_INPROGRESS; // save file is active
     RSDK.SetScene("Cutscenes", "Green Hill Zone");
     EncoreIntro->awaitingSaveFinish = true;
@@ -1106,6 +1118,7 @@ bool32 EncoreIntro_Cutscene_SkipAndFadeOut(EntityCutsceneSeq *host)
         RSDK_THIS(EncoreIntro);
         Player->playerCount = 2;
         SaveGame_SavePlayerState();
+        EncoreIntro_HandOverToSetup();
         SaveGame_GetSaveRAM()->saveState = SAVEGAME_INPROGRESS; // save file is active
         RSDK.SetScene("Encore Mode", "Green Hill Zone+ 1");
         EncoreIntro->awaitingSaveFinish = true;
