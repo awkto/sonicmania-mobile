@@ -262,7 +262,7 @@ void SpecialRing_State_Warp(void)
         RSDK.SetScene("Special Stage", "");
         SceneInfo->listPos += saveRAM->nextSpecialStage;
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE)
+        if (isEncoreLevels()) // sonicmania-mobile (#37): Encore levels take the Encore UFO stages, whatever the rules
             SceneInfo->listPos += 7;
 #endif
         Zone_StartFadeOut(10, 0xF0F0F0);

@@ -401,7 +401,7 @@ void UFO_Setup_State_FinishFadeout(void)
             RSDK.AddDrawListRef(DRAWGROUP_COUNT - 2, 1);
 
 #if MANIA_USE_PLUS
-            if (globals->gameMode == MODE_ENCORE)
+            if (isEncoreLevels()) // sonicmania-mobile (#37)
                 UIBackground->activeColors = &UIBackground->bgColors[18];
 #endif
 
