@@ -46,9 +46,9 @@ void CreditsSetup_StaticUpdate(void)
                     RSDK.SetScene("Presentation", "Menu");
                 }
                 else if (SaveGame_GetSaveRAM()->collectedEmeralds < 0b01111111) {
-                    globals->gameMode == MODE_ENCORE ? RSDK.SetScene("Cutscenes", "Try Again Encore") : RSDK.SetScene("Cutscenes", "Try Again");
+                    isEncoreLevels() ? RSDK.SetScene("Cutscenes", "Try Again Encore") : RSDK.SetScene("Cutscenes", "Try Again");
                 }
-                else if (globals->gameMode == MODE_ENCORE) {
+                else if (isEncoreLevels()) { // sonicmania-mobile (#37)
                     RSDK.SetScene("Cutscenes", "Mirage Saloon Encore End");
                 }
                 else {

@@ -276,7 +276,8 @@ void HCZSetup_StageFinish_EndAct1(void)
 
 void HCZSetup_StageFinish_EndAct2(void)
 {
-    if (globals->gameMode == MODE_MANIA && CHECK_CHARACTER_ID(ID_KNUCKLES, 1))
+    // sonicmania-mobile (#37): not on the Encore levels (their list has no Knuckles Mirage Saloon)
+    if (globals->gameMode == MODE_MANIA && !isEncoreLevels() && CHECK_CHARACTER_ID(ID_KNUCKLES, 1))
         RSDK.SetScene("Cutscenes", "Mirage Saloon K Intro");
 
     Zone_StartFadeOut(10, 0x000000);

@@ -11,6 +11,9 @@ void MobileMenu_Update(void);
 // UISaveSlot hooks (entity = EntityUISaveSlot): wide card touch areas and drawing in portrait
 void MobileMenu_SaveSlotTouch(void *entity);
 bool32 MobileMenu_DrawSaveSlot(void *entity);
+// play setup (#37): written into the save when a story game starts from the slot
+void MobileMenu_StoreSetup(void *entity, void *saveRAM); // saveRAM: SaveRAM *
+bool32 MobileMenu_IsManiaRules(void *entity);          // an Encore slot set to swap NONE / FREE
 #ifdef SMDBG_MENU
 void MobileMenu_Dump(void);
 #endif

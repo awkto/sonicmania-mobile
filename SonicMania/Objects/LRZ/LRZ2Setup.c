@@ -174,7 +174,7 @@ void LRZ2Setup_Trigger_StartOutro(void)
         EntityPlayer *player1 = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
 
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE)
+        if (isEncoreLevels()) // sonicmania-mobile (#37)
             globals->tempFlags = player1->position.y > (1024 << 16);
 #endif
 

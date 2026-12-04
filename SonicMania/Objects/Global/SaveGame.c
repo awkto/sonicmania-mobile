@@ -57,7 +57,7 @@ void SaveGame_LoadSaveData(void)
         SaveGame->saveRAM = (SaveRAM *)globals->noSaveSlot;
     else
 #if MANIA_USE_PLUS
-        SaveGame->saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, globals->gameMode == MODE_ENCORE);
+        SaveGame->saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, isEncoreLevels()); // sonicmania-mobile (#37)
 #else
         SaveGame->saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot);
 #endif
@@ -523,7 +523,7 @@ void SaveGame_TrackResumePoint(void)
     if (!saveRAM || saveRAM->saveState == SAVEGAME_COMPLETE || saveRAM->zoneID != zoneID)
         return;
 
-    bool32 encore = globals->gameMode == MODE_ENCORE;
+    bool32 encore = isEncoreLevels();
 
     // scene index inside the "Mania Mode" / "Encore Mode" category (the menu adds it to the category start)
     uint16 listPos  = SceneInfo->listPos;
@@ -541,7 +541,9 @@ void SaveGame_TrackResumePoint(void)
         return;
 
     int32 marker = SAVEGAME_RESUME_PACK(zoneID, index);
-    if (saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] != marker) {
+    int32 setup  = saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT];
+    SaveGame_StoreSetup(saveRAM);
+    if (saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] != marker || saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] != setup) {
         saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = marker;
         LogHelpers_Print("sonicmania-mobile: resume point zone %d scene %d", zoneID, index);
         SaveGame_SaveFile(NULL);
@@ -564,5 +566,39 @@ int32 SaveGame_GetResumeIndex(SaveRAM *saveRAM, int32 zoneID, bool32 encore, int
     if (index < base || index > base + 3)
         return -1;
     return index;
+}
+
+// sonicmania-mobile (#37): load the slot's play setup into the globals. Returns false (and leaves playerID alone)
+// for a save without one; the swap style then follows the mode's own rules.
+bool32 SaveGame_ApplySetup(SaveRAM *saveRAM)
+{
+    globals->swapStyle    = globals->gameMode == MODE_ENCORE ? SWAPSTYLE_ENCORE : SWAPSTYLE_NONE;
+    globals->encoreLevels = false;
+    if (!saveRAM)
+        return false;
+
+    int32 setup = saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT];
+    if (!SAVEGAME_SETUP_VALID(setup))
+        return false;
+
+    int32 lead  = SAVEGAME_SETUP_LEAD(setup);
+    int32 buddy = SAVEGAME_SETUP_BUDDY(setup);
+    if (buddy == lead)
+        buddy = ID_NONE;
+    globals->playerID     = lead | (buddy << 8);
+    globals->swapStyle    = SAVEGAME_SETUP_SWAP(setup);
+    globals->encoreLevels = SAVEGAME_SETUP_ENCORELV(setup);
+    if (globals->swapStyle > SWAPSTYLE_ENCORE || (globals->swapStyle == SWAPSTYLE_FREE && !buddy))
+        globals->swapStyle = SWAPSTYLE_NONE;
+    return true;
+}
+
+// sonicmania-mobile (#37): keep the current lead / buddy order (after free swaps) in a slot that has a setup
+void SaveGame_StoreSetup(SaveRAM *saveRAM)
+{
+    if (!saveRAM || !SAVEGAME_SETUP_VALID(saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT]))
+        return;
+    saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] =
+        SAVEGAME_SETUP_PACK(GET_CHARACTER_ID(1), GET_CHARACTER_ID(2), globals->swapStyle, globals->encoreLevels);
 }
 #endif

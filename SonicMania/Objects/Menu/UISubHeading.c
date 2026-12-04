@@ -308,6 +308,9 @@ void UISubHeading_SaveButton_ActionCB(void)
     param->menuSelection = control->lastButtonID;
     param->replayID      = 0;
     globals->gameMode    = self->encoreMode != false;
+    // sonicmania-mobile (#37): an Encore slot set to swap NONE / FREE plays the Encore levels under Mania rules
+    if (self->encoreMode && MobileMenu_IsManiaRules(self))
+        globals->gameMode = MODE_MANIA;
 
     bool32 loadingSave = false;
     if (self->type) {
@@ -319,6 +322,7 @@ void UISubHeading_SaveButton_ActionCB(void)
         memset(globals->noSaveSlot, 0, 0x400);
         globals->continues  = 0;
         globals->saveSlotID = NO_SAVE_SLOT;
+        MobileMenu_StoreSetup(self, globals->noSaveSlot); // sonicmania-mobile (#37)
     }
     else {
         globals->saveSlotID = self->slotID;
@@ -339,11 +343,13 @@ void UISubHeading_SaveButton_ActionCB(void)
             saveRAM->lives         = 3;
             saveRAM->collectedEmeralds = self->saveEmeralds;
             saveRAM->continues     = 0;
+            MobileMenu_StoreSetup(self, saveRAM); // sonicmania-mobile (#37): characters and swap style
             UIWaitSpinner_StartWait();
             loadingSave = true;
             SaveGame_SaveFile(UISubHeading_SaveFileCB);
         }
         else {
+            MobileMenu_StoreSetup(self, saveRAM); // sonicmania-mobile (#37): the swap style / buddy may have been edited
             if (saveRAM->saveState == SAVEGAME_COMPLETE) {
                 SaveGame_ClearCollectedSpecialRings();
                 saveRAM->score                 = 0;
@@ -379,8 +385,19 @@ void UISubHeading_SaveButton_ActionCB(void)
             globals->playerID |= ID_TAILS_ASSIST;
     }
 
+    // sonicmania-mobile (#37): the slot's play setup (lead, buddy, swap style) replaces the card's character
+    SaveGame_ApplySetup(self->type ? (SaveRAM *)globals->noSaveSlot : saveRAM);
+
     if (self->type == UISAVESLOT_NOSAVE || self->isNewSave) {
-        if (self->encoreMode) {
+        if (self->encoreMode && globals->gameMode == MODE_MANIA) {
+            // sonicmania-mobile (#37): Encore levels, Mania rules: straight to Green Hill (the Angel Island Encore
+            // opening is built around the character pool)
+            globals->stock          = ID_NONE;
+            globals->characterFlags = ID_NONE;
+            globals->enableIntro    = false;
+            RSDK.SetScene("Encore Mode", "Green Hill Zone+ 1");
+        }
+        else if (self->encoreMode) {
             globals->playerID          = ID_SONIC;
             globals->stock             = ID_NONE;
             globals->characterFlags    = ID_NONE;
@@ -395,6 +412,14 @@ void UISubHeading_SaveButton_ActionCB(void)
         else {
             RSDK.SetScene("Cutscenes", "Angel Island Zone");
         }
+    }
+    else if (self->encoreMode && globals->gameMode == MODE_MANIA) {
+        // sonicmania-mobile (#37): Encore levels, Mania rules (characters from the setup)
+        globals->stock          = ID_NONE;
+        globals->characterFlags = ID_NONE;
+        RSDK.SetScene("Encore Mode", "");
+        int32 resume = SaveGame_GetResumeIndex(saveRAM, self->saveZoneID, true, CHAR_SONIC);
+        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetEncoreListPos(self->saveZoneID, ACT_1, CHAR_SONIC);
     }
     else if (self->encoreMode) {
         globals->playerID       = saveRAM->playerID;

@@ -54,6 +54,18 @@ typedef struct {
 #define SAVEGAME_RESUME_MAGIC (0x5D000000)
 #define SAVEGAME_RESUME_PACK(zone, idx) (SAVEGAME_RESUME_MAGIC | ((((zone) + 1) & 0xFF) << 8) | ((idx) & 0xFF))
 
+// sonicmania-mobile (#37): play setup kept in the unused zoneTimes[30]: lead, buddy (ID_* bits), swap style,
+// Encore levels. No magic = a save from before: the slot's own character and mode rules.
+#define SAVEGAME_SETUP_SLOT  (30)
+#define SAVEGAME_SETUP_MAGIC (0x5E000000)
+#define SAVEGAME_SETUP_PACK(lead, buddy, swap, encoreLv)                                                                                    \
+    (SAVEGAME_SETUP_MAGIC | ((lead) & 0xFF) | (((buddy) & 0xFF) << 8) | (((swap) & 0xF) << 16) | (((encoreLv) & 1) << 20))
+#define SAVEGAME_SETUP_LEAD(v)    ((v) & 0xFF)
+#define SAVEGAME_SETUP_BUDDY(v)   (((v) >> 8) & 0xFF)
+#define SAVEGAME_SETUP_SWAP(v)    (((v) >> 16) & 0xF)
+#define SAVEGAME_SETUP_ENCORELV(v) (((v) >> 20) & 1)
+#define SAVEGAME_SETUP_VALID(v)   (((v) & 0xFF000000) == SAVEGAME_SETUP_MAGIC && SAVEGAME_SETUP_LEAD(v))
+
 // Object Class
 struct ObjectSaveGame {
 #if !MANIA_USE_PLUS
@@ -127,6 +139,8 @@ void SaveGame_SetCollectedSpecialRing(uint8 id);
 #if MANIA_USE_PLUS
 void SaveGame_TrackResumePoint(void);
 int32 SaveGame_GetResumeIndex(SaveRAM *saveRAM, int32 zoneID, bool32 encore, int32 characterID);
+bool32 SaveGame_ApplySetup(SaveRAM *saveRAM);
+void SaveGame_StoreSetup(SaveRAM *saveRAM);
 #endif
 
 #endif //! OBJ_SAVEGAME_H

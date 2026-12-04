@@ -41,7 +41,7 @@ void LRZ3Setup_StageLoad(void)
     }
 
 #if MANIA_USE_PLUS
-    if (globals->gameMode == MODE_ENCORE && globals->tempFlags) {
+    if (isEncoreLevels() && globals->tempFlags) { // sonicmania-mobile (#37)
         if (!CutsceneRules_CheckStageReload()) {
             foreach_all(Player, player) { player->position.y += 0x8000000; }
         }
@@ -50,7 +50,7 @@ void LRZ3Setup_StageLoad(void)
 
     if (isMainGameMode() && CutsceneRules_IsAct2()) {
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE) {
+        if (isEncoreLevels()) { // sonicmania-mobile (#37)
             if (!globals->tempFlags) {
                 Zone->stageFinishCallback = LRZ3Outro_StageFinish_EndAct2ST;
             }

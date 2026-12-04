@@ -3388,6 +3388,14 @@ bool32 Player_SwapMainPlayer(bool32 forceSwap)
                 return false;
             }
         }
+        else if (globals->gameMode != MODE_ENCORE && globals->swapStyle == SWAPSTYLE_FREE) {
+            // sonicmania-mobile (#37): free swap also works in the air, as long as both are moving freely
+            // (not flying back in, hurt, held by an object or in a cutscene state)
+            if (self->state != Player_State_Ground && self->state != Player_State_Roll && self->state != Player_State_Air)
+                return false;
+            if (sidekick->state != Player_State_Ground && sidekick->state != Player_State_Roll && sidekick->state != Player_State_Air)
+                return false;
+        }
         else {
             if (self->state != Player_State_Ground && self->state != Player_State_Roll)
                 return false;
@@ -3434,7 +3442,11 @@ bool32 Player_SwapMainPlayer(bool32 forceSwap)
     // small problem though-- PhantomRider steals P1's camera!!
     // this will cause a null pointer dereference for the camera and will crash the game
     // To fix this crash, add a self->camera check right before this line
-    self->camera->state   = Camera_State_FollowXY;
+    // sonicmania-mobile: guarded (see above)
+    if (self->camera)
+        self->camera->state = Camera_State_FollowXY;
+    if (globals->gameMode != MODE_ENCORE) // sonicmania-mobile (#37): lives stay with the lead in Mania rules
+        self->lives = sidekick->lives;
     Player_UpdatePhysicsState(self);
 
     sidekick->controllerID    = sidekickController;
@@ -6428,9 +6440,15 @@ void Player_Input_P1(void)
                     Zone_StartFadeOut(64, 0xF0F0F0);
                 }
 
-                if (globals->gameMode == MODE_ENCORE && controller->keyY.press) {
+                // sonicmania-mobile (#37): free swap trades the two chosen characters on Y outside Encore mode too
+                if ((globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_FREE)) && controller->keyY.press) {
                     if (HUD->swapCooldown || !Player_CheckValidState(self) || !Player_SwapMainPlayer(false)) {
                         RSDK.PlaySfx(Player->sfxSwapFail, false, 0xFF);
+                    }
+                    else if (globals->gameMode != MODE_ENCORE) {
+                        // sonicmania-mobile (#37): a free swap can happen in the air, where Y also turns Super:
+                        // this press was the swap
+                        controller->keyY.press = false;
                     }
                 }
 #endif

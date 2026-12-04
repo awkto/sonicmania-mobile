@@ -51,7 +51,7 @@ void TMZ2Outro_SetupCutscene(void)
     RSDK_THIS(TMZ2Outro);
 
 #if MANIA_USE_PLUS
-    if (globals->gameMode != MODE_ENCORE) {
+    if (!isEncoreLevels()) { // sonicmania-mobile (#37): the Encore ending on the Encore levels
 #endif
         CutsceneSeq_StartSequence(self, TMZ2Outro_Cutscene_SetupOutro, TMZ2Outro_Cutscene_WatchEggman, TMZ2Outro_Cutscene_EggmanFall,
                                   TMZ2Outro_Cutscene_StartAlert, TMZ2Outro_Cutscene_TimeToEscape, TMZ2Outro_Cutscene_HurryToCar,
@@ -712,7 +712,7 @@ bool32 TMZ2Outro_Cutscene_FinishSequence(EntityCutsceneSeq *host)
     else {
         globals->playerID = TMZ2Outro->playerID;
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE) {
+        if (isEncoreLevels()) { // sonicmania-mobile (#37)
             RSDK.SetScene("Presentation", "Credits");
         }
         else {
