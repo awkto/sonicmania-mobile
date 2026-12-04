@@ -59,7 +59,7 @@ public class RSDK extends GameActivity {
         pixHeight = height;
     }
 
-    private boolean fullscreen = true;
+    private boolean fullscreen = false;
 
     private void hideSystemUI() {
         View decorView = getWindow().getDecorView();

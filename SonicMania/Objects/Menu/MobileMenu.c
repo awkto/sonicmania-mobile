@@ -12,6 +12,7 @@
 #define MM_CARD_GAP   (10)
 #define MM_STRIP_H    (22) // play setup strip under a Mania card: BUDDY and SWAP (#37)
 #define MM_DRAG_START (6) // pixels a finger moves before a touch counts as a drag
+#define MM_LONGPRESS  (36) // frames a finger rests on a saved card before it goes into edit mode
 #define MM_HEADER_H   (76) // pinned heading area at the top of a scrolling menu
 #define MM_FOOTER_H   (34) // pinned prompt row at the bottom
 
@@ -31,6 +32,11 @@ static MobileMenuScroll *mmTouchScroll; // the menu the current touch started in
 static int32 mmConfirmPromptID = -1;    // text frame of the CONFIRM prompt (hidden: a tap confirms)
 
 static bool32 mmTouching, mmDragging;
+// long press on a saved card: edit mode (lead editable, the picture becomes DELETE); tap the card or hold again to leave
+static EntityUISaveSlot *mmEditSlot;
+static int32 mmHoldFrames;
+static bool32 mmHoldFired;
+static float mmLastTX, mmLastTY; // where the finger last was (screen pixels): the edit-mode card tap goes by it
 static float mmTouchY0, mmTouchYLast;
 static int32 mmScrollY0;
 static int32 mmFling; // scroll speed after the finger lets go (16.16 per frame)
@@ -46,6 +52,7 @@ static void MobileMenu_DrawSaveSlotCard(EntityUISaveSlot *self, int32 x, int32 y
 typedef struct {
     uint8 lead, buddy, swap, ready;
     uint8 rulesFixed; // a saved Encore game: Encore rules or Mania rules stay as they are
+    uint8 wasNew;     // the card was a new game when this was read (deleting a save reads it again)
 } MobileMenuSetup;
 static MobileMenuSetup mmSetup[2][9];
 
@@ -75,10 +82,11 @@ static MobileMenuSetup *MobileMenu_SetupOf(EntityUISaveSlot *slot)
 {
     int32 index            = slot->type == UISAVESLOT_NOSAVE ? 8 : (slot->slotID & 7);
     MobileMenuSetup *setup = &mmSetup[slot->encoreMode ? 1 : 0][index];
-    if (setup->ready)
+    if (setup->ready && setup->wasNew == (slot->isNewSave != false))
         return setup;
 
-    setup->ready = true;
+    setup->ready  = true;
+    setup->wasNew = slot->isNewSave != false;
     setup->swap  = slot->encoreMode ? SWAPSTYLE_ENCORE : SWAPSTYLE_NONE;
     SaveRAM *saveRAM = slot->type == UISAVESLOT_NOSAVE ? NULL : (SaveRAM *)SaveGame_GetDataPtr(slot->slotID, slot->encoreMode);
     bool32 saved     = saveRAM && saveRAM->saveState != SAVEGAME_BLANK;
@@ -204,10 +212,62 @@ void MobileMenu_StoreSetup(void *entity, void *saveData)
         saveRAM->playerID = setup->lead | (setup->buddy << 8); // the Encore card shows these
         saveRAM->stock    = ID_NONE;
     }
-    else if (slot->isNewSave || slot->type == UISAVESLOT_NOSAVE) {
-        saveRAM->characterID = MobileMenu_FrameOf(setup);
+    else {
+        saveRAM->characterID = MobileMenu_FrameOf(setup); // new game, no-save, or a lead edited on a saved card
     }
 }
+
+// edit mode (long press on a saved card)
+static void MobileMenu_EndEdit(void)
+{
+    mmEditSlot = NULL;
+    RSDK.PlaySfx(UIWidgets->sfxBleep, false, 255);
+}
+
+static void MobileMenu_DeleteYes(void)
+{
+    EntityUIDialog *dialog = (EntityUIDialog *)UIDialog->activeDialog;
+    EntityUISaveSlot *slot = (EntityUISaveSlot *)dialog->entityPtr;
+    mmEditSlot             = NULL;
+    UISaveSlot_DeleteDLG_CB(); // clears the save and writes the file; the card's setup is read again once it shows NEW
+    UNUSED(slot);
+}
+
+static void MobileMenu_AskDelete(void)
+{
+    RSDK_THIS(UISaveSlot);
+    String msg;
+    INIT_STRING(msg);
+    Localization_GetString(&msg, STR_DELETEPOPUP);
+    EntityUIDialog *dialog = UIDialog_CreateDialogYesNo(&msg, MobileMenu_DeleteYes, NULL, false, true);
+    if (dialog)
+        dialog->entityPtr = (Entity *)self;
+}
+
+static bool32 MobileMenu_IsEditing(EntityUISaveSlot *slot) { return slot == mmEditSlot && !slot->isNewSave && slot->type == UISAVESLOT_REGULAR; }
+
+static int32 MobileMenu_CardH(EntityUISaveSlot *slot);
+static int32 MobileMenu_BodyH(EntityUISaveSlot *slot);
+
+// a tap on the card body in edit mode (a card has only four touch areas, so the body sorts it out by position):
+// the picture deletes, the character column cycles the lead, anywhere else leaves edit mode
+static void MobileMenu_EditTap(void)
+{
+    RSDK_THIS(UISaveSlot);
+    int32 w  = MM_CARD_W;
+    int32 lx = ScreenInfo->position.x + (int32)mmLastTX - FROM_FIXED(self->position.x);
+    int32 ly = ScreenInfo->position.y + (int32)mmLastTY - FROM_FIXED(self->position.y);
+    int32 by = -(MobileMenu_CardH(self) - MobileMenu_BodyH(self)) / 2;
+    if (abs(lx - (-w / 2 + 48)) < 45 && abs(ly - by) < 30)
+        MobileMenu_AskDelete();
+    else if (lx > -8 && abs(ly - by) < MobileMenu_BodyH(self) / 2)
+        MobileMenu_NextLead();
+    else
+        MobileMenu_EndEdit();
+}
+
+// the saved card under a screen point (game pixels), if any
+static EntityUISaveSlot *MobileMenu_SavedCardAt(float sx, float sy);
 
 // the card's player icons: the lead with the buddy behind (Encore's two-character icon)
 static bool32 MobileMenu_DrawSetupPlayers(EntityUISaveSlot *self, int32 x, int32 y)
@@ -872,6 +932,7 @@ void MobileMenu_Layout(void)
     mmLabelCount  = 0;                   // strings live in the scene's storage
     mmScrollCount = 0;
     mmTouchScroll = NULL;
+    mmEditSlot    = NULL;
     if (!MobileMenu_IsPortrait())
         return;
 
@@ -950,12 +1011,18 @@ void MobileMenu_Update(void)
             scroll = &mmScroll[i];
     }
 
+    if (TouchInfo->count && TouchInfo->x[0] >= 0.0f) {
+        mmLastTX = TouchInfo->x[0] * ScreenInfo->size.x;
+        mmLastTY = TouchInfo->y[0] * ScreenInfo->size.y;
+    }
     if (scroll && TouchInfo->count) {
         EntityUIControl *control = scroll->control;
         float y                  = TouchInfo->y[0] * ScreenInfo->size.y;
         if (!mmTouching || mmTouchScroll != scroll) {
             mmTouching    = true;
             mmDragging    = false;
+            mmHoldFrames  = 0;
+            mmHoldFired   = false;
             mmTouchScroll = scroll;
             mmTouchY0     = y;
             mmTouchYLast  = y;
@@ -979,10 +1046,23 @@ void MobileMenu_Update(void)
             // the finger is scrolling, not pressing: keep it away from the buttons
             for (int32 t = 0; t < TouchInfo->count; ++t) TouchInfo->x[t] = -1.0f;
         }
+        else if (!mmHoldFired && ++mmHoldFrames >= MM_LONGPRESS) {
+            // long press on a saved card: in or out of edit mode
+            EntityUISaveSlot *slot = MobileMenu_SavedCardAt(TouchInfo->x[0] * ScreenInfo->size.x, y);
+            if (slot) {
+                mmHoldFired = true;
+                mmEditSlot  = mmEditSlot == slot ? NULL : slot;
+                RSDK.PlaySfx(UIWidgets->sfxWoosh, false, 255);
+            }
+        }
+        if (mmHoldFired) // the press was the long press: no tap when the finger lifts
+            for (int32 t = 0; t < TouchInfo->count; ++t) TouchInfo->x[t] = -1.0f;
     }
     else {
-        mmTouching = false;
-        mmDragging = false;
+        mmTouching   = false;
+        mmDragging   = false;
+        mmHoldFrames = 0;
+        mmHoldFired  = false;
         if (mmFling && scroll && scroll == mmTouchScroll) { // glide on after a flick, slowing down
             EntityUIControl *control = scroll->control;
             control->position.y += mmFling;
@@ -1019,6 +1099,23 @@ void MobileMenu_Update(void)
     }
 }
 
+static EntityUISaveSlot *MobileMenu_SavedCardAt(float sx, float sy)
+{
+    int32 x = TO_FIXED(ScreenInfo->position.x) + (int32)(sx * 65536.0f);
+    int32 y = TO_FIXED(ScreenInfo->position.y) + (int32)(sy * 65536.0f);
+    if (sy < MM_HEADER_H)
+        return NULL;
+    foreach_active(UISaveSlot, slot)
+    {
+        EntityUIControl *control = (EntityUIControl *)slot->parent;
+        if (!control || control->active != ACTIVE_ALWAYS || slot->type != UISAVESLOT_REGULAR || slot->isNewSave)
+            continue;
+        if (abs(slot->position.x - x) < TO_FIXED(MM_CARD_W / 2) && abs(slot->position.y - y) < TO_FIXED(MobileMenu_CardH(slot) / 2))
+            return slot;
+    }
+    return NULL;
+}
+
 // ---- save slot card, wide (portrait) ------------------------------------------------------------------------------
 // picture on the left, players / lives / emeralds on the right; same sprites as the tall card
 
@@ -1051,10 +1148,13 @@ void MobileMenu_SaveSlotTouch(void *entity)
         // the swap style; the rest of the card starts the game (the smallest touched area wins)
         int32 pillW = (MM_CARD_W - 18) / 2;
         int32 sy    = total / 2 - 13;
+        bool32 editing  = MobileMenu_IsEditing(slot);
         bool32 pickLead = slot->isNewSave || slot->type == UISAVESLOT_NOSAVE;
         bool32 zones    = slot->touchPosCount >= 3 && slot->touchPosCallbacks[1] == UISaveSlot_NextZone;
         int32 i         = 1;
-        if (pickLead)
+        if (editing) // edit mode: the card body no longer starts the game (MobileMenu_EditTap)
+            MobileMenu_SetTouch(slot, 0, 0, 0, MM_CARD_W, total, MobileMenu_EditTap);
+        else if (pickLead)
             MobileMenu_SetTouch(slot, i++, MM_CARD_W / 4 - 4, by, MM_CARD_W / 2 + 8, h - 4, MobileMenu_NextLead);
         else if (zones) // finished game: the picture picks the zone to replay
             MobileMenu_SetTouch(slot, i++, px, by, 90, h - 4, UISaveSlot_NextZone);
@@ -1108,7 +1208,7 @@ static void MobileMenu_DrawSaveSlotCard(EntityUISaveSlot *self, int32 x, int32 y
 
     RSDK.DrawRect(x - TO_FIXED(w / 2 - 3), y - TO_FIXED(h / 2 - 3), TO_FIXED(w), TO_FIXED(h), 0xFFFFFF, 127, INK_BLEND, false);
     UIWidgets_DrawRectOutline_Blended(x + TO_FIXED(3), y + TO_FIXED(3), w, h);
-    if (self->isSelected)
+    if (self->isSelected || MobileMenu_IsEditing(self))
         UIWidgets_DrawRectOutline_Flash(x, y, w, h);
     else
         UIWidgets_DrawRectOutline_Black(x, y, w, h);
@@ -1171,7 +1271,13 @@ static void MobileMenu_DrawSaveSlotCard(EntityUISaveSlot *self, int32 x, int32 y
             drawPos.x += TO_FIXED(12);
         }
 
-        if (self->listID == 1) // finished game: pick the zone to replay
+        if (MobileMenu_IsEditing(self)) {
+            // edit mode: the picture is the DELETE button, the card flashes
+            RSDK.DrawRect(px - TO_FIXED(40), y - TO_FIXED(10), TO_FIXED(80), TO_FIXED(20), 0xC01818, 0xFF, INK_NONE, false);
+            MobileMenu_DrawLabel("DELETE", px, y);
+            MobileMenu_DrawLabel("TAP CARD: DONE", rx, y - TO_FIXED(36));
+        }
+        else if (self->listID == 1) // finished game: pick the zone to replay
             UIWidgets_DrawUpDownArrows(px, y, 40);
     }
 
