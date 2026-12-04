@@ -61,7 +61,7 @@ void BreakableWall_Create(void *data)
         if (!SceneInfo->inEditor) {
 #if MANIA_USE_PLUS
             // sonicmania-mobile (#37): Encore levels under Mania rules can't count on swapping to Mighty. In AIZ Encore the
-            // Mighty-only floor is the only way on (the swap tutorial), so there it gives way under any lead. Elsewhere
+            // Mighty-only floor is the only way on (the swap tutorial), so there it opens by itself. Elsewhere
             // Mighty-only walls are side routes and stay as they are, as do Knuckles-or-Mighty ones.
             if (self->onlyMighty && !self->onlyKnux && globals->gameMode != MODE_ENCORE && isEncoreLevels()
                 && RSDK.CheckSceneFolder("AIZ")) {
@@ -375,8 +375,8 @@ void BreakableWall_CheckBreak_Wall(void)
     }
 }
 
-// sonicmania-mobile (#37): the Mighty-only floor in AIZ Encore under Mania rules gives way under the lead (it is hidden
-// and is the only way on), whoever the lead is and however they arrive
+// sonicmania-mobile (#37): the Mighty-only floor in AIZ Encore under Mania rules is opened in advance (it is hidden and
+// is the only way on past the cliff)
 #define BREAKWALL_CRUMBLE_MARK (0x37C0) // kept in the floor's timer (only debris tiles use it)
 
 void BreakableWall_MarkCrumble(EntityBreakableWall *wall) { wall->timer = BREAKWALL_CRUMBLE_MARK; }
@@ -390,20 +390,12 @@ void BreakableWall_CheckBreak_Floor(void)
 {
     RSDK_THIS(BreakableWall);
 
-    // sonicmania-mobile (#37): a crumble floor goes as soon as the lead stands on it (its tiles carry them, so the
-    // box check never sees a landing)
+    // sonicmania-mobile (#37): the floor opens by itself as it comes into range, so the shaft is already there to
+    // drop into when the lead reaches the cliff
     if (BreakableWall_IsCrumble(self)) {
-        EntityPlayer *lead = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
-        int32 halfW        = TO_FIXED(self->size.x * 8);
-        int32 top          = self->position.y - TO_FIXED(self->size.y * 8);
-        if (lead->classID == Player->classID && lead->onGround && abs(lead->position.x - self->position.x) < halfW
-            && lead->position.y < top && lead->position.y > top - TO_FIXED(40)) {
-            lead->onGround = false;
-            BreakableWall_Break(self, FLIP_Y);
-            RSDK.PlaySfx(BreakableWall->sfxBreak, false, 255);
-            destroyEntity(self);
-            return;
-        }
+        BreakableWall_Break(self, FLIP_Y);
+        destroyEntity(self);
+        return;
     }
 
     foreach_active(Player, player)
@@ -456,8 +448,6 @@ void BreakableWall_CheckBreak_Floor(void)
 
             if (player->groundedStore && player->collisionMode != CMODE_LWALL && player->collisionMode != CMODE_RWALL)
                 canBreak = false;
-            if (BreakableWall_IsCrumble(self)) // sonicmania-mobile (#37)
-                canBreak = true;
 
             if (canBreak && !player->sidekick) {
                 player->onGround = false;
