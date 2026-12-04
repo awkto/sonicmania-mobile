@@ -394,7 +394,13 @@ void BreakableWall_CheckBreak_Floor(void)
     // drop into when the lead reaches the cliff
     if (BreakableWall_IsCrumble(self)) {
         BreakableWall_Break(self, FLIP_Y);
-        destroyEntity(self);
+        // ...and a red spring at the foot of the cliff takes a lead who jumped the hole up over it. It takes the floor's
+        // own slot: a temporary entity could be reused by the debris.
+        int32 springX = self->position.x + TO_FIXED(160);
+        int32 springY = self->position.y - TO_FIXED(self->size.y * 8) - TO_FIXED(8);
+        RSDK.ResetEntity(self, Spring->classID, INT_TO_VOID(SPRING_VERT_RED));
+        self->position.x = springX;
+        self->position.y = springY;
         return;
     }
 
