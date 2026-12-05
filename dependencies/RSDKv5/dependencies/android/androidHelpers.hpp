@@ -33,7 +33,15 @@ extern jmethodID setPixSize;
 class GameActivity;
 class GameActivityKeyEvent;
 
+#ifdef RETRO_JNI_PREFIX
+// sonicmania-mobile: the JNI functions belong to the Java class set at build time (CMake RETRO_ANDROID_JNI_CLASS, mangled
+// into RETRO_JNI_PREFIX = Java_<package>_<class>); all of them are on that one class
+#define RETRO_JNI_CAT2(prefix, name) prefix##_##name
+#define RETRO_JNI_CAT(prefix, name)  RETRO_JNI_CAT2(prefix, name)
+#define jniname(name, class)          RETRO_JNI_CAT(RETRO_JNI_PREFIX, name)
+#else
 #define jniname(name, class) Java_org_rems_rsdkv5_##class##_##name
+#endif
 #define jnifunc(name, class, ...) jniname(name, class)(JNIEnv *env, jclass cls, __VA_ARGS__)
 #define jnifuncN(name, class) jniname(name, class)(JNIEnv *env, jclass cls)
 
@@ -54,6 +62,11 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapRender, RSDK, jint layer, jin
 extern "C" JNIEXPORT jboolean JNICALL jnifunc(nativeMapSprite, RSDK, jint slot, jintArray out, jintArray meta);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapBackdrop, RSDK, jint camX, jint camY, jint w, jint h, jintArray out);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out);
+extern "C" JNIEXPORT jstring JNICALL jnifuncN(nativeMapScenes, RSDK);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapLoad, RSDK, jint category, jint pos);
+extern "C" JNIEXPORT jint JNICALL jnifuncN(nativeMapStatus, RSDK);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapCurrent, RSDK, jintArray out);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapReturn, RSDK, jint category, jint pos);
 
 void AndroidCommandCallback(android_app *app, int32 cmd);
 bool AndroidKeyDownCallback(GameActivity *activity, const GameActivityKeyEvent *event);

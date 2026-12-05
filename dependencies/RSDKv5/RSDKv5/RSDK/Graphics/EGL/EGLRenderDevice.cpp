@@ -667,7 +667,14 @@ bool RenderDevice::ProcessEvents()
     // unless you're android!!
     int32 events;
     struct android_poll_source *source;
-    while (ALooper_pollAll(0, NULL, &events, (void **)&source) >= 0) {
+    // sonicmania-mobile: ALooper_pollOnce, looping over callbacks as ALooper_pollAll did (pollAll is unavailable from NDK 27 on)
+    for (;;) {
+        source      = NULL;
+        int32 ident = ALooper_pollOnce(0, NULL, &events, (void **)&source);
+        if (ident == ALOOPER_POLL_CALLBACK)
+            continue;
+        if (ident < 0)
+            break;
         if (source)
             source->process(app, source);
 

@@ -230,7 +230,44 @@ public class RSDK extends GameActivity {
         }
     };
 
+    // portrait touch menus (#9): a map button in the top corner opens the level maps (every act)
+    private android.widget.TextView menuMapButton;
+
+    private void showMenuMapButton(boolean on) {
+        if (on && menuMapButton == null) {
+            android.widget.TextView b = new android.widget.TextView(this);
+            b.setText("MAP");
+            b.setTextColor(0xFFFFFFFF);
+            b.setTextSize(12);
+            b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            b.setGravity(android.view.Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xB0202030);
+            bg.setCornerRadius(dpx(18));
+            bg.setStroke(dpx(1), 0x80FFFFFF);
+            b.setBackground(bg);
+            b.setOnClickListener(v -> openMap());
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dpx(56), dpx(36), android.view.Gravity.TOP | android.view.Gravity.END);
+            ((android.view.ViewGroup) getWindow().getDecorView()).addView(b, lp);
+            b.setOnApplyWindowInsetsListener((v, insets) -> {
+                int top = insets.getSystemWindowInsetTop();
+                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
+                p.topMargin = top + dpx(6);
+                p.rightMargin = dpx(8);
+                v.setLayoutParams(p);
+                return insets;
+            });
+            b.requestApplyInsets();
+            menuMapButton = b;
+        }
+        if (menuMapButton != null)
+            menuMapButton.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private int dpx(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
     private void setMenuMode(int state) {
+        showMenuMapButton(state == SCREEN_MENU && gameFrame != null);
         if (state == SCREEN_INTRO && screenState != SCREEN_INTRO && backdrop != null)
             backdrop.startFade();
         screenState = state;
@@ -378,6 +415,12 @@ public class RSDK extends GameActivity {
     public static native void nativeMapBackdrop(int camX, int camY, int w, int h, int[] out);
     public static native void nativeMapPlayer(int[] out);
     public static native boolean nativeMapAvailable();
+    // level maps from the menus (#9): every act, loaded frozen one at a time, then back to the menu
+    public static native String nativeMapScenes();
+    public static native void nativeMapLoad(int category, int pos);
+    public static native int nativeMapStatus(); // 1 = the act is loaded and parked
+    public static native void nativeMapCurrent(int[] out); // {category, pos} of the running scene
+    public static native void nativeMapReturn(int category, int pos);
 
     // ---- in-game map overlay
     private MapOverlayView mapOverlay;
@@ -387,7 +430,10 @@ public class RSDK extends GameActivity {
             return;
         if (touchControls != null)
             touchControls.release();
-        mapOverlay = new MapOverlayView(this, () -> mapOverlay = null);
+        // in an act: its map; in the menus (#9): browse every act's map, back to the menu on close
+        boolean inAct = false;
+        try { inAct = nativeMapAvailable(); } catch (UnsatisfiedLinkError ignored) {}
+        mapOverlay = new MapOverlayView(this, () -> mapOverlay = null, !inAct);
         ((android.view.ViewGroup) getWindow().getDecorView()).addView(mapOverlay,
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         mapOverlay.requestFocus();

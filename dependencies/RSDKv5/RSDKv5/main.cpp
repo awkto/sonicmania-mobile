@@ -71,6 +71,12 @@ void android_main(struct android_app *ap)
 
     RSDK_main(0, NULL, (void *)LinkGameLogic);
 
+#if RETRO_ANDROID_FINISH_ON_EXIT
+    // sonicmania-mobile: the engine's loop ended (e.g. the game's Exit): close the activity rather than leave it on a
+    // stopped surface; an embedding app returns to its own screen from there (CMake RETRO_ANDROID_FINISH_ON_EXIT)
+    GameActivity_finish(app->activity);
+#endif
+
     Paddleboat_destroy(jni->env);
     SwappyGL_destroy();
 }

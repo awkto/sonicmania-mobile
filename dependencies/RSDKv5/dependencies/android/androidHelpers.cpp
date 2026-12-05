@@ -224,6 +224,11 @@ int web_map_sprite(int32 slot, uint32 *out, int32 *meta, int32 mode);
 void web_map_backdrop(int32 camX, int32 camY, int32 w, int32 h, uint32 *out);
 void web_map_player(int32 *out);
 int32 web_map_available();
+const char *web_map_scenes();
+void web_map_load(int32 category, int32 pos);
+int web_map_status();
+void web_map_current(int32 *out);
+void web_map_return(int32 category, int32 pos);
 }
 
 // RGBA (little-endian 0xAABBGGRR) -> Android ARGB (0xAARRGGBB)
@@ -278,6 +283,19 @@ JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out)
 }
 
 JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK) { return web_map_available() ? JNI_TRUE : JNI_FALSE; }
+
+// level maps from the menus: the scene list, load an act (the loop runs it a few frames, then parks it frozen:
+// nativeMapStatus() == 1), the scene before, and the way back to it
+JNIEXPORT jstring JNICALL jnifuncN(nativeMapScenes, RSDK) { return env->NewStringUTF(web_map_scenes()); }
+JNIEXPORT void JNICALL jnifunc(nativeMapLoad, RSDK, jint category, jint pos) { web_map_load(category, pos); }
+JNIEXPORT jint JNICALL jnifuncN(nativeMapStatus, RSDK) { return web_map_status(); }
+JNIEXPORT void JNICALL jnifunc(nativeMapCurrent, RSDK, jintArray out)
+{
+    jint *buf = env->GetIntArrayElements(out, NULL);
+    web_map_current((int32 *)buf);
+    env->ReleaseIntArrayElements(out, buf, 0);
+}
+JNIEXPORT void JNICALL jnifunc(nativeMapReturn, RSDK, jint category, jint pos) { web_map_return(category, pos); }
 
 // sonicmania-mobile: zoom changes apply right away (next engine frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZoom(lines); }
