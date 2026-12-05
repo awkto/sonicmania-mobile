@@ -499,5 +499,34 @@ EMSCRIPTEN_KEEPALIVE void web_map_backdrop(int32 camX, int32 camY, int32 w, int3
     currentScreen = sScr; sceneInfo.currentScreenID = sScreenID;
 }
 
+// Android "level maps" (browsing every act from the menus): the scene that was running before (category, list
+// position), and the way back to it: load it as the game would, resume the loop and the sound (the map loads leave
+// the sound paused)
+EMSCRIPTEN_KEEPALIVE void web_map_current(int32 *out)
+{
+    out[0] = sceneInfo.activeCategory;
+    out[1] = sceneInfo.listPos - (sceneInfo.activeCategory < sceneInfo.categoryCount ? sceneInfo.listCategory[sceneInfo.activeCategory].sceneOffsetStart : 0);
+}
+
+EMSCRIPTEN_KEEPALIVE void web_map_return(int32 category, int32 pos)
+{
+    if (category < 0 || category >= sceneInfo.categoryCount)
+        return;
+    SceneListInfo *cat = &sceneInfo.listCategory[category];
+    if (pos < 0 || cat->sceneOffsetStart + pos >= cat->sceneOffsetEnd)
+        return;
+    sceneInfo.activeCategory = category;
+    sceneInfo.listPos        = cat->sceneOffsetStart + pos;
+    webLoading               = 0;
+    LoadScene();
+    if (webMapPaused) {
+        webMapPaused    = false;
+        webMapPausedAck = false;
+#if RETRO_PLATFORM != RETRO_LINUX
+        ResumeSound();
+#endif
+    }
+}
+
 } // extern "C"
 #endif

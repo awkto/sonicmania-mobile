@@ -62,6 +62,11 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapRender, RSDK, jint layer, jin
 extern "C" JNIEXPORT jboolean JNICALL jnifunc(nativeMapSprite, RSDK, jint slot, jintArray out, jintArray meta);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapBackdrop, RSDK, jint camX, jint camY, jint w, jint h, jintArray out);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out);
+extern "C" JNIEXPORT jstring JNICALL jnifuncN(nativeMapScenes, RSDK);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapLoad, RSDK, jint category, jint pos);
+extern "C" JNIEXPORT jint JNICALL jnifuncN(nativeMapStatus, RSDK);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapCurrent, RSDK, jintArray out);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeMapReturn, RSDK, jint category, jint pos);
 
 void AndroidCommandCallback(android_app *app, int32 cmd);
 bool AndroidKeyDownCallback(GameActivity *activity, const GameActivityKeyEvent *event);

@@ -55,12 +55,12 @@ public class TouchControlsView extends View {
 
     public void setOpenMap(Runnable r) { openMap = r; }
 
-    // map only makes sense inside a level (not menus, continue screen, special/bonus stages)
+    // map: inside a level (not the continue screen, special/bonus stages), or every act's map from the landscape menus
     private boolean mapEnabled = false;
     private final Runnable mapPoll = new Runnable() {
         @Override public void run() {
             boolean a = false;
-            try { a = RSDK.nativeMapAvailable(); } catch (Throwable ignored) {}
+            try { a = RSDK.nativeMapAvailable() || (overlay && RSDK.nativeMenuTouch()); } catch (Throwable ignored) {} // landscape menus: the level maps (#9)
             if (a != mapEnabled) { mapEnabled = a; invalidate(); }
             postDelayed(this, 400);
         }

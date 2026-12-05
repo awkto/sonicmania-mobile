@@ -42,6 +42,8 @@ import java.util.Set;
  * sonicmania-mobile: in-game level map overlay. Pauses the engine loop, then renders the level that
  * is currently loaded (tile layers, objects drawn by their own Draw code, a still backdrop) straight
  * from the user's game data, with pan / pinch-zoom and a marker at the player's position.
+ * Browse mode (#9, opened from the menus): an act picker; each act is loaded frozen (nothing runs) and its map shown,
+ * the marker at its start; closing loads the menu again.
  */
 public class MapOverlayView extends FrameLayout {
     private static final int CHUNK = 256, MAX_BITMAPS = 120, BACK_W = 424, BACK_H = 240;
@@ -86,13 +88,24 @@ public class MapOverlayView extends FrameLayout {
     private final Listener listener;
     private final ScaleGestureDetector scaler;
     private final GestureDetector gestures;
-    private boolean closed = false;
+    private volatile boolean closed = false;
+
+    // browse mode (#9)
+    private final boolean browse;
+    private final int[] origin = new int[2]; // the menu scene to go back to
+    private volatile boolean actLoaded = false, loading = false;
+    private volatile int gen = 0;                     // bumped per act: chunk keys of an earlier act are dropped
+    private TextView title;
+    private android.widget.ScrollView picker;
 
     private int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
-    public MapOverlayView(Context ctx, Listener listener) {
+    public MapOverlayView(Context ctx, Listener listener) { this(ctx, listener, false); }
+
+    public MapOverlayView(Context ctx, Listener listener, boolean browse) {
         super(ctx);
         this.listener = listener;
+        this.browse   = browse;
         setBackgroundColor(Color.rgb(11, 11, 16));
         setClickable(true); // swallow touches meant for the game below
 
@@ -120,6 +133,13 @@ public class MapOverlayView extends FrameLayout {
         menu = buildMenu(ctx);
         menu.setVisibility(GONE);
         addView(menu, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
+        if (browse) {
+            picker = new android.widget.ScrollView(ctx);
+            picker.setBackgroundColor(Color.argb(245, 16, 16, 24));
+            picker.setVisibility(GONE);
+            addView(picker, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            topBar.bringToFront();
+        }
 
         // keep the bar clear of the status bar / camera cutout (and the status text above the nav bar)
         setOnApplyWindowInsetsListener((v, insets) -> {
@@ -134,6 +154,10 @@ public class MapOverlayView extends FrameLayout {
             }
             topBar.setPadding(dp(6), top + dp(4), dp(6), dp(4));
             ((LayoutParams) menu.getLayoutParams()).topMargin = top + dp(52);
+            if (picker != null) {
+                ((LayoutParams) picker.getLayoutParams()).topMargin = top + dp(52);
+                picker.requestLayout();
+            }
             ((LayoutParams) status.getLayoutParams()).bottomMargin = bottom + dp(8);
             menu.requestLayout();
             status.requestLayout();
@@ -184,7 +208,10 @@ public class MapOverlayView extends FrameLayout {
 
         worker.start();
         bg = new Handler(worker.getLooper());
-        open();
+        if (browse)
+            openBrowse();
+        else
+            open();
     }
 
     // ---------------------------------------------------------------------------------- setup
@@ -229,8 +256,10 @@ public class MapOverlayView extends FrameLayout {
         burger.setOnClickListener(v -> menu.setVisibility(menu.getVisibility() == VISIBLE ? GONE : VISIBLE));
         bar.addView(burger, new LinearLayout.LayoutParams(dp(48), dp(44)));
 
-        TextView title = new TextView(ctx);
-        title.setText("Map");
+        title = new TextView(ctx);
+        title.setText(browse ? "Level maps  ▾" : "Map");
+        if (browse)
+            title.setOnClickListener(v -> { if (!loading) picker.setVisibility(picker.getVisibility() == VISIBLE ? GONE : VISIBLE); });
         title.setTextColor(Color.rgb(200, 200, 220));
         title.setTextSize(16);
         title.setGravity(Gravity.CENTER_VERTICAL);
@@ -259,7 +288,7 @@ public class MapOverlayView extends FrameLayout {
         m.setPadding(dp(8), dp(8), dp(8), dp(8));
         String[][] labels = { { "special", "Special rings" }, { "breakable", "Breakables" }, { "gimmicks", "Gimmicks" }, { "enemies", "Enemies" }, { "rings", "Rings" } };
         for (String[] l : labels) m.addView(chip(ctx, l[1], l[0]));
-        TextView me = chip(ctx, "Find me", null);
+        TextView me = chip(ctx, browse ? "Start" : "Find me", null);
         me.setOnClickListener(v -> { m.setVisibility(GONE); flingVX = flingVY = 0; centerOnPlayer(); });
         m.addView(me);
         return m;
@@ -293,14 +322,120 @@ public class MapOverlayView extends FrameLayout {
     /** Pause the engine loop, then load everything on the worker thread. */
     private void open() {
         bg.post(() -> {
+            if (pauseLoop())
+                loadScene();
+        });
+    }
+
+    /** Worker thread: park the engine's main loop (true once it is parked). */
+    private boolean pauseLoop() {
+        long t0 = SystemClock.uptimeMillis();
+        while (!RSDK.nativeMapPause(true)) {
+            if (SystemClock.uptimeMillis() - t0 > 2000) {
+                ui.post(() -> status.setText("Could not pause the game."));
+                return false;
+            }
+            SystemClock.sleep(10);
+        }
+        return true;
+    }
+
+    /** Browse mode: park the menu, then list the acts (Mania Mode's scenes) to pick from. */
+    private void openBrowse() {
+        status.setText("Pick an act");
+        bg.post(() -> {
+            if (!pauseLoop())
+                return;
+            RSDK.nativeMapCurrent(origin);
+            List<String[]> acts = new ArrayList<>(); // name, category, pos
+            try {
+                JSONArray cats = new JSONArray(RSDK.nativeMapScenes());
+                for (int c = 0; c < cats.length(); c++) {
+                    JSONObject cat = cats.getJSONObject(c);
+                    if (!cat.getString("name").equals("Mania Mode"))
+                        continue;
+                    JSONArray sc = cat.getJSONArray("scenes");
+                    String zone = "";
+                    for (int i = 0; i < sc.length(); i++) {
+                        JSONObject e = sc.getJSONObject(i);
+                        // only a zone's first act carries its name ("Green Hill Zone 1", then "2"); the later ones get
+                        // it from there ("Stardust Speedway Zone 2M", "Mirage Saloon Zone 1K": the game's own variants)
+                        String n = e.getString("name").trim();
+                        if (!n.isEmpty() && !Character.isDigit(n.charAt(0)))
+                            zone = n.replaceAll("\\s+\\S*\\d\\S*$", "");
+                        else if (!zone.isEmpty())
+                            n = zone + " " + n;
+                        acts.add(new String[] { n, String.valueOf(c), String.valueOf(e.getInt("pos")) });
+                    }
+                }
+            } catch (Exception ignored) {}
+            ui.post(() -> {
+                LinearLayout list = new LinearLayout(getContext());
+                list.setOrientation(LinearLayout.VERTICAL);
+                list.setPadding(dp(8), dp(4), dp(8), dp(24));
+                for (String[] a : acts) {
+                    TextView row = new TextView(getContext());
+                    row.setText(a[0]);
+                    row.setTextColor(Color.WHITE);
+                    row.setTextSize(16);
+                    row.setPadding(dp(14), dp(12), dp(14), dp(12));
+                    row.setOnClickListener(v -> loadAct(a[0], Integer.parseInt(a[1]), Integer.parseInt(a[2])));
+                    list.addView(row);
+                }
+                if (acts.isEmpty())
+                    status.setText("No acts found.");
+                picker.addView(list);
+                picker.setVisibility(VISIBLE);
+            });
+        });
+    }
+
+    /** Browse mode: load an act frozen (a few frames run so it settles), then read it as the in-game map does. */
+    private void loadAct(String name, int category, int pos) {
+        if (loading || closed)
+            return;
+        loading = true;
+        picker.setVisibility(GONE);
+        menu.setVisibility(GONE);
+        title.setText(name + "  ▾");
+        status.setText("Loading " + name + "…");
+        ready = false;
+        gen++;
+        for (Bitmap b : cache.values()) b.recycle();
+        cache.clear();
+        emptyChunks.clear();
+        pending.clear();
+        backdrop = null;
+        playerStamp = null;
+        ringStamp = null;
+        flingVX = flingVY = 0;
+        canvasView.invalidate();
+        bg.post(() -> {
+            layers.clear();
+            objects.clear();
+            worldW = worldH = 1;
+            RSDK.nativeMapLoad(category, pos);
+            actLoaded = true;
             long t0 = SystemClock.uptimeMillis();
-            while (!RSDK.nativeMapPause(true)) {
-                if (SystemClock.uptimeMillis() - t0 > 2000) {
-                    ui.post(() -> status.setText("Could not pause the game."));
+            while (RSDK.nativeMapStatus() != 1) {
+                if (closed) return;
+                if (SystemClock.uptimeMillis() - t0 > 30000) {
+                    ui.post(() -> { status.setText("Could not load " + name + "."); loading = false; });
                     return;
                 }
-                SystemClock.sleep(10);
+                SystemClock.sleep(20);
             }
+            if (pauseLoop())
+                loadScene();
+            else
+                ui.post(() -> loading = false);
+        });
+    }
+
+    /** Worker thread, loop parked: read the loaded scene (layers, objects, player, backdrop, object sprites). */
+    private void loadScene() {
+        final int myGen = gen;
+        {
             try {
                 JSONObject info = new JSONObject(RSDK.nativeMapInfo());
                 JSONArray ls = info.getJSONArray("layers");
@@ -331,7 +466,7 @@ public class MapOverlayView extends FrameLayout {
                     if (!o.group.equals("hidden")) objects.add(o);
                 }
             } catch (Exception e) {
-                ui.post(() -> status.setText("Map unavailable here."));
+                ui.post(() -> { status.setText("Map unavailable here."); loading = false; });
                 return;
             }
             RSDK.nativeMapPlayer(player);
@@ -354,6 +489,7 @@ public class MapOverlayView extends FrameLayout {
                 backdrop = bd;
                 zoom = 1.5f;
                 ready = true;
+                loading = false; // browse mode: another act can be picked (the object sprites below then stop)
                 centerOnPlayer();
                 status.setText("Drawing objects…");
             });
@@ -363,7 +499,7 @@ public class MapOverlayView extends FrameLayout {
             int[] meta = new int[7];
             HashMap<String, Stamp> unique = new HashMap<>();
             for (Obj o : objects) {
-                if (closed) return;
+                if (closed || myGen != gen) return;
                 if (!RSDK.nativeMapSprite(o.slot, spr, meta)) {
                     if (o.group.equals("gimmicks")) o.group = "logic";
                     continue;
@@ -392,14 +528,17 @@ public class MapOverlayView extends FrameLayout {
             }
             final String s = specials + " special rings · " + breakables + " breakables";
             ui.post(() -> { status.setText(s); canvasView.invalidate(); });
-        });
+        }
     }
 
     public void close() {
         if (closed) return;
         closed = true;
         bg.post(() -> {
-            RSDK.nativeMapPause(false);
+            if (browse && actLoaded)
+                RSDK.nativeMapReturn(origin[0], origin[1]); // the menu again (resumes the loop and the sound)
+            else
+                RSDK.nativeMapPause(false);
             ui.post(() -> {
                 for (Bitmap b : cache.values()) b.recycle();
                 cache.clear();
@@ -450,15 +589,16 @@ public class MapOverlayView extends FrameLayout {
     private void requestChunk(Layer l, int cx, int cy, int lvl, String key) {
         if (pending.contains(key)) return;
         pending.add(key);
+        final int g = gen;
         bg.post(() -> {
-            if (closed) return;
+            if (closed || g != gen) { ui.post(() -> pending.remove(key)); return; }
             RSDK.nativeMapRender(l.index, (cx * CHUNK) << lvl, (cy * CHUNK) << lvl, CHUNK, CHUNK, lvl, chunkBuf);
             boolean any = false;
             for (int p : chunkBuf) if ((p >>> 24) != 0) { any = true; break; }
             Bitmap b = any ? Bitmap.createBitmap(chunkBuf, CHUNK, CHUNK, Bitmap.Config.ARGB_8888) : null;
             ui.post(() -> {
                 pending.remove(key);
-                if (closed) { if (b != null) b.recycle(); return; }
+                if (closed || g != gen) { if (b != null) b.recycle(); return; }
                 if (b == null) emptyChunks.add(key);
                 else cache.put(key, b);
                 canvasView.invalidate();
@@ -521,7 +661,7 @@ public class MapOverlayView extends FrameLayout {
                 int y0 = Math.max(0, (int) Math.floor(camY / size)), y1 = Math.min(my, (int) Math.floor((camY + vh / zoom) / size));
                 for (int cy = y0; cy <= y1; cy++)
                     for (int cx = x0; cx <= x1; cx++) {
-                        String key = l.index + ":" + lvl + ":" + cx + ":" + cy;
+                        String key = gen + ":" + l.index + ":" + lvl + ":" + cx + ":" + cy;
                         visible.add(key);
                         if (emptyChunks.contains(key)) continue;
                         Bitmap b = cache.get(key);
