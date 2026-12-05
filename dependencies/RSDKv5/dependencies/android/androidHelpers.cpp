@@ -292,6 +292,14 @@ JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK)
     return RSDK::smMenuActive;
 }
 JNIEXPORT jboolean JNICALL jnifuncN(nativeInLevel, RSDK) { return RSDK::smInLevel ? JNI_TRUE : JNI_FALSE; }
+// sonicmania-mobile (#37): the menus (and the title screen) take the taps that miss the landscape on-screen controls
+JNIEXPORT jboolean JNICALL jnifuncN(nativeMenuTouch, RSDK)
+{
+    if (!RSDK::sceneInfo.listData || RSDK::sceneInfo.listPos < 0)
+        return JNI_FALSE;
+    const char *folder = RSDK::sceneInfo.listData[RSDK::sceneInfo.listPos].folder;
+    return !strcmp(folder, "Menu") || !strcmp(folder, "Title") ? JNI_TRUE : JNI_FALSE;
+}
 
 // sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }

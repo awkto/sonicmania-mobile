@@ -1176,11 +1176,111 @@ static void MobileMenu_SaveSlotTouchAreas(EntityUISaveSlot *slot)
     }
 }
 
+// ---- landscape (#37) ------------------------------------------------------------------------------------------
+// The stock tall cards stay as they are; the play setup shows as two rows (BUDDY, SWAP) under the card, or inside
+// its foot when the screen is too short for that. The lead is the stock character arrows (Mania cards) or a tap on
+// the characters (Encore cards under Mania rules).
+#define ML_ROW_W (92)
+#define ML_ROW_H (12)
+
+static bool32 MobileMenu_LandscapeUI(EntityUISaveSlot *slot)
+{
+    return !MobileMenu_IsPortrait() && (slot->type == UISAVESLOT_REGULAR || slot->type == UISAVESLOT_NOSAVE);
+}
+
+// centre of setup row 0 (buddy) or 1 (swap), in px from the card centre
+static int32 MobileMenu_LandscapeRowY(EntityUISaveSlot *slot, int32 row)
+{
+    int32 half   = slot->type == UISAVESLOT_NOSAVE ? 34 : 82; // card outline half height
+    int32 bottom = half + 3;                                   // and its drop shadow
+    int32 cardY  = FROM_FIXED(slot->position.y) - ScreenInfo->position.y;
+    if (ScreenInfo->size.y - (cardY + bottom) >= 2 * ML_ROW_H + 3)
+        return bottom + 2 + ML_ROW_H / 2 + row * (ML_ROW_H + 1);
+    return half - 2 - ML_ROW_H / 2 - (1 - row) * (ML_ROW_H + 1); // inside the foot of the card
+}
+
+void MobileMenu_DrawLandscapeSetup(void *entity)
+{
+    EntityUISaveSlot *slot = (EntityUISaveSlot *)entity;
+    if (!MobileMenu_LandscapeUI(slot))
+        return;
+    MobileMenuSetup *setup  = MobileMenu_SetupOf(slot);
+    static const char *shortNames[] = { "SONIC", "TAILS", "KNUX", "MIGHTY", "RAY" };
+    static const char *swaps[]      = { "NONE", "FREE", "ENCORE" };
+    char text[24];
+    for (int32 r = 0; r < 2; ++r) {
+        int32 cy = slot->position.y + TO_FIXED(MobileMenu_LandscapeRowY(slot, r));
+        RSDK.DrawRect(slot->position.x - TO_FIXED(ML_ROW_W / 2), cy - TO_FIXED(ML_ROW_H / 2), TO_FIXED(ML_ROW_W), TO_FIXED(ML_ROW_H), 0x000000, 0xFF,
+                      INK_NONE, false);
+        if (r == 0 && MobileMenu_CharsLocked(slot, setup))
+            snprintf(text, sizeof(text), "BUDDY: STORY");
+        else if (r == 0)
+            snprintf(text, sizeof(text), "BUDDY: %s", setup->buddy ? shortNames[MobileMenu_CharIndex(setup->buddy)] : "NONE");
+        else
+            snprintf(text, sizeof(text), "SWAP: %s", swaps[setup->swap <= SWAPSTYLE_ENCORE ? setup->swap : 0]);
+        MobileMenu_DrawLabel(text, slot->position.x, cy);
+    }
+}
+
+bool32 MobileMenu_DrawLandscapePlayers(void *entity, int32 x, int32 y)
+{
+    static bool32 drawing; // MobileMenu_DrawSetupPlayers draws the stock icons itself for some cards
+    EntityUISaveSlot *slot = (EntityUISaveSlot *)entity;
+    if (drawing || !MobileMenu_LandscapeUI(slot))
+        return false;
+    drawing       = true;
+    bool32 drawn  = MobileMenu_DrawSetupPlayers(slot, x, y);
+    drawing       = false;
+    return drawn;
+}
+
+// the stock arrows set the card's frame (0 = Sonic & Tails, 1..5 = one character): the setup follows
+void MobileMenu_LeadFromFrame(void *entity)
+{
+    EntityUISaveSlot *slot = (EntityUISaveSlot *)entity;
+    if (slot->encoreMode)
+        return;
+    MobileMenuSetup *setup = MobileMenu_SetupOf(slot);
+    int32 frame            = slot->frameID >= 0 && slot->frameID <= 5 ? slot->frameID : 0;
+    bool32 wasPair         = setup->lead == ID_SONIC && setup->buddy == ID_TAILS;
+    setup->lead            = frame ? mmCharIDs[frame - 1] : ID_SONIC;
+    if (!frame)
+        setup->buddy = ID_TAILS;
+    else if (wasPair || setup->buddy == setup->lead)
+        setup->buddy = ID_NONE; // "Sonic & Tails" -> "Sonic" alone, as the stock card means it
+    if (!setup->buddy && setup->swap == SWAPSTYLE_FREE)
+        setup->swap = SWAPSTYLE_NONE;
+}
+
+static void MobileMenu_LandscapeTouch(EntityUISaveSlot *slot)
+{
+    MobileMenuSetup *setup = MobileMenu_SetupOf(slot);
+    bool32 nosave          = slot->type == UISAVESLOT_NOSAVE;
+    bool32 fresh           = nosave || slot->isNewSave;
+    int32 iconY            = nosave ? 0 : 32; // where the stock card draws the characters
+
+    // area 1: the characters (new games) or the zone picture (finished games); the rest of the card starts the game
+    if (slot->touchPosCount >= 3 && slot->touchPosCallbacks[1] == UISaveSlot_NextZone)
+        MobileMenu_SetTouch(slot, 1, 0, -48, 88, 60, NULL);
+    else if (fresh && !slot->encoreMode)
+        MobileMenu_SetTouch(slot, 1, 0, iconY, 72, 48, UISaveSlot_NextCharacter);
+    else if (fresh && !MobileMenu_CharsLocked(slot, setup))
+        MobileMenu_SetTouch(slot, 1, 0, iconY, 72, 48, MobileMenu_NextLead);
+    else
+        MobileMenu_SetTouch(slot, 1, 0, 0, 0, 0, StateMachine_None);
+    MobileMenu_SetTouch(slot, 2, 0, MobileMenu_LandscapeRowY(slot, 0), ML_ROW_W, ML_ROW_H + 1, MobileMenu_NextBuddy);
+    MobileMenu_SetTouch(slot, 3, 0, MobileMenu_LandscapeRowY(slot, 1), ML_ROW_W, ML_ROW_H + 1, MobileMenu_NextSwap);
+    slot->touchPosCount = 4;
+}
+
 void MobileMenu_SaveSlotTouch(void *entity)
 {
     EntityUISaveSlot *slot = (EntityUISaveSlot *)entity;
-    if (!MobileMenu_IsPortrait())
+    if (!MobileMenu_IsPortrait()) {
+        if (MobileMenu_LandscapeUI(slot))
+            MobileMenu_LandscapeTouch(slot);
         return;
+    }
 
     MobileMenu_SaveSlotTouchAreas(slot);
 

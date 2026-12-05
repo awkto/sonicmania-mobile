@@ -452,7 +452,10 @@ bool32 UIButton_ProcessTouchCB_Multi(void)
         }
         else {
             if (self->touchPressed && self->touchPosID == i && !self->disabled) {
-                if (!UIControl_isMoving(control)) {
+                // sonicmania-mobile (#37): a save card's small areas (character, zone, buddy, swap) are toggles and
+                // need not wait for the menu to stop scrolling (in landscape the tap that picks a card scrolls the row);
+                // its main area (start) and every other button still do
+                if ((i > 0 && self->classID == UISaveSlot->classID) || !UIControl_isMoving(control)) {
                     StateMachine_Run(self->touchPosCallbacks[i]);
                 }
             }
