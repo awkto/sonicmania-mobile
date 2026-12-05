@@ -57,6 +57,34 @@ void ParallaxSprite_Draw(void)
     }
 
     RSDK.DrawSprite(&self->animator, &drawPos, true);
+
+    // sonicmania-mobile: one copy of a looping sprite lives in [-loop/4, 3*loop/4), sized for the stock 424x240
+    // screen. Zoomed out (a bigger screen) the copy wraps while still in view and pops in/out near the edge, so
+    // draw the neighbouring copies the bigger screen can see. Not for the stock size (nothing changes there).
+    if (self->attribute != PARALLAXSPRITE_ATTR_COLORS && (screen->size.x > 424 || screen->size.y > SCREEN_YSIZE)) {
+        int32 lx = self->loopPoint.x, ly = self->loopPoint.y;
+        int32 mx = TO_FIXED(128), my = TO_FIXED(128); // margin for the sprite's own size
+        int32 x0 = drawPos.x, y0 = drawPos.y;
+        int32 w = TO_FIXED(screen->size.x), h = TO_FIXED(screen->size.y);
+        for (int32 ky = -1; ky <= 3; ++ky) {
+            if (ky && ly <= 0)
+                continue;
+            int32 y = y0 + ky * ly;
+            if (y < -my || y > h + my)
+                continue;
+            for (int32 kx = -1; kx <= 3; ++kx) {
+                if (kx && lx <= 0)
+                    continue;
+                if (!kx && !ky)
+                    continue; // drawn above
+                int32 x = x0 + kx * lx;
+                if (x < -mx || x > w + mx)
+                    continue;
+                Vector2 pos = { x, y };
+                RSDK.DrawSprite(&self->animator, &pos, true);
+            }
+        }
+    }
 }
 
 void ParallaxSprite_Create(void *data)
