@@ -269,13 +269,15 @@ typedef struct {
     // sonicmania-mobile: play setup of the running story game (#37), kept at the end so nothing else moves
     int32 swapStyle;    // SwapStyles: how the lead and the buddy trade places
     int32 encoreLevels; // Encore scenes under Mania rules (gameMode stays MODE_MANIA)
+    int32 swapPair;     // #38: the chosen lead | buddy << 8 of a Mania game with Encore swapping (restored each act)
 } GlobalVariables;
 
 // sonicmania-mobile (#37): how the lead (P1) and the buddy (P2) swap
 typedef enum {
     SWAPSTYLE_NONE,   // no swapping
     SWAPSTYLE_FREE,   // Y swaps the two chosen characters at any time, no boxes
-    SWAPSTYLE_ENCORE, // Encore's own rules (character pool, swap boxes)
+    SWAPSTYLE_ENCORE, // Encore's own rules (character pool, swap boxes); on a Mania game (#38): Encore's ground swap and
+                      // death hand-over between the two chosen characters, the pair restored each act
 } SwapStyles;
 
 extern GlobalVariables *globals;
@@ -288,6 +290,9 @@ extern GlobalVariables *globals;
 #define isMainGameMode() (globals->gameMode == MODE_MANIA || globals->gameMode == MODE_ENCORE)
 // sonicmania-mobile (#37): the story is on the Encore levels: Encore mode, or a Mania-rules game on the Encore scenes
 #define isEncoreLevels() (globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->encoreLevels))
+// sonicmania-mobile (#38): Encore's swap rules (ground swap, the buddy takes over when the lead dies): Encore mode, or a
+// Mania game set to swap ENCORE
+#define isEncoreSwap() (globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE))
 #else
 #define isMainGameMode() (globals->gameMode == MODE_NOSAVE || globals->gameMode == MODE_MANIA)
 #endif

@@ -78,6 +78,12 @@ static int32 MobileMenu_FrameOf(MobileMenuSetup *setup)
 
 static bool32 MobileMenu_HasSetupUI(EntityUISaveSlot *slot) { return MobileMenu_IsPortrait(); }
 
+// FREE always swaps the two chosen characters; ENCORE does on a Mania card (#38) and is Encore mode itself on an Encore card
+static bool32 MobileMenu_SwapNeedsBuddy(EntityUISaveSlot *slot, int32 swap)
+{
+    return swap == SWAPSTYLE_FREE || (swap == SWAPSTYLE_ENCORE && !slot->encoreMode);
+}
+
 static MobileMenuSetup *MobileMenu_SetupOf(EntityUISaveSlot *slot)
 {
     int32 index            = slot->type == UISAVESLOT_NOSAVE ? 8 : (slot->slotID & 7);
@@ -112,7 +118,7 @@ static MobileMenuSetup *MobileMenu_SetupOf(EntityUISaveSlot *slot)
         setup->lead = ID_SONIC;
     if (setup->buddy == setup->lead || MobileMenu_CharIndex(setup->buddy) < 0)
         setup->buddy = ID_NONE;
-    if (setup->swap > (slot->encoreMode ? SWAPSTYLE_ENCORE : SWAPSTYLE_FREE) || (!setup->buddy && setup->swap == SWAPSTYLE_FREE))
+    if (setup->swap > SWAPSTYLE_ENCORE || (!setup->buddy && MobileMenu_SwapNeedsBuddy(slot, setup->swap)))
         setup->swap = SWAPSTYLE_NONE;
     return setup;
 }
@@ -168,7 +174,7 @@ static void MobileMenu_NextBuddy(void)
     if (i < 5 && mmCharIDs[i] == setup->lead)
         ++i;
     setup->buddy = i < 5 ? mmCharIDs[i] : ID_NONE;
-    if (!setup->buddy && setup->swap == SWAPSTYLE_FREE)
+    if (!setup->buddy && MobileMenu_SwapNeedsBuddy(self, setup->swap))
         setup->swap = SWAPSTYLE_NONE;
     MobileMenu_SetupChanged(self, setup);
 }
@@ -177,7 +183,8 @@ static void MobileMenu_NextSwap(void)
 {
     RSDK_THIS(UISaveSlot);
     MobileMenuSetup *setup = MobileMenu_SetupOf(self);
-    // NONE -> FREE (with a buddy) -> ENCORE (Encore slots, new games only) -> NONE; a saved Encore game keeps its rules
+    // NONE -> FREE (with a buddy) -> ENCORE (Encore slots: new games only; Mania slots: with a buddy, #38) -> NONE;
+    // a saved Encore game keeps its rules
     int32 swap = setup->swap;
     if (self->encoreMode && setup->rulesFixed && swap == SWAPSTYLE_ENCORE) {
         RSDK.PlaySfx(UIWidgets->sfxFail, false, 255);
@@ -185,8 +192,7 @@ static void MobileMenu_NextSwap(void)
     }
     do {
         swap = (swap + 1) % (SWAPSTYLE_ENCORE + 1);
-    } while ((swap == SWAPSTYLE_FREE && !setup->buddy)
-             || (swap == SWAPSTYLE_ENCORE && (!self->encoreMode || setup->rulesFixed)));
+    } while ((!setup->buddy && MobileMenu_SwapNeedsBuddy(self, swap)) || (swap == SWAPSTYLE_ENCORE && self->encoreMode && setup->rulesFixed));
     if (swap == setup->swap) {
         RSDK.PlaySfx(UIWidgets->sfxFail, false, 255);
         return;
@@ -1248,7 +1254,7 @@ void MobileMenu_LeadFromFrame(void *entity)
         setup->buddy = ID_TAILS;
     else if (wasPair || setup->buddy == setup->lead)
         setup->buddy = ID_NONE; // "Sonic & Tails" -> "Sonic" alone, as the stock card means it
-    if (!setup->buddy && setup->swap == SWAPSTYLE_FREE)
+    if (!setup->buddy && MobileMenu_SwapNeedsBuddy(slot, setup->swap))
         setup->swap = SWAPSTYLE_NONE;
 }
 
