@@ -447,6 +447,11 @@ bool32 EncoreIntro_Cutscene_BuddySelect(EntityCutsceneSeq *host)
 
     EntityPlayer *buddy = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
     RSDK.CopyEntity(buddy, selBuddy, true);
+    // sonicmania-mobile (#37): the capsule builds Mighty and Ray by hand, never through Player_Create, so the copy was not
+    // flagged as a sidekick and kept player ID 2: when the buddy died it took the lead's death path, with no lives: Game Over
+    buddy->sidekick        = true;
+    buddy->playerID        = 1;
+    buddy->controllerID    = CONT_P2;
     buddy->drawGroup       = Zone->playerDrawGroup[1];
     buddy->state           = EncoreIntro_PlayerState_HandleAir;
     buddy->nextAirState    = StateMachine_None;

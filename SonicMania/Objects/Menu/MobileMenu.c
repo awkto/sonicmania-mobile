@@ -1129,11 +1129,8 @@ static void MobileMenu_SetTouch(EntityUISaveSlot *slot, int32 i, int32 x, int32 
         slot->touchPosCallbacks[i] = cb;
 }
 
-void MobileMenu_SaveSlotTouch(void *entity)
+static void MobileMenu_SaveSlotTouchAreas(EntityUISaveSlot *slot)
 {
-    EntityUISaveSlot *slot = (EntityUISaveSlot *)entity;
-    if (!MobileMenu_IsPortrait())
-        return;
 
     int32 total = MobileMenu_CardH(slot);
     int32 h     = MobileMenu_BodyH(slot);
@@ -1176,6 +1173,34 @@ void MobileMenu_SaveSlotTouch(void *entity)
         int32 dy    = slot->type == UISAVESLOT_NOSAVE ? 18 : 26;
         for (int32 i = 1; i <= 2; ++i)
             MobileMenu_SetTouch(slot, i, x, i == 1 ? -dy : dy, 40, dy + 4, NULL);
+    }
+}
+
+void MobileMenu_SaveSlotTouch(void *entity)
+{
+    EntityUISaveSlot *slot = (EntityUISaveSlot *)entity;
+    if (!MobileMenu_IsPortrait())
+        return;
+
+    MobileMenu_SaveSlotTouchAreas(slot);
+
+    // a card scrolled under the pinned heading or the prompt footer is cut off there: so are its touch areas, so a
+    // tap on a prompt (X DELETE, Y GAME OPTS.) does not also press the card behind it
+    MobileMenuScroll *scroll = MobileMenu_ScrollOf(slot->parent);
+    int32 top                = ScreenInfo->position.y + MM_HEADER_H;
+    int32 bottom             = ScreenInfo->position.y + ScreenInfo->size.y - (scroll ? scroll->footerH : 0);
+    for (int32 i = 0; i < slot->touchPosCount; ++i) {
+        int32 cy = FROM_FIXED(slot->position.y + slot->touchPosOffsetM[i].y);
+        int32 h  = FROM_FIXED(slot->touchPosSizeM[i].y);
+        int32 t  = MAX(cy - h / 2, top);
+        int32 b  = MIN(cy + h / 2, bottom);
+        if (b <= t) {
+            slot->touchPosSizeM[i].x = slot->touchPosSizeM[i].y = 0;
+        }
+        else {
+            slot->touchPosSizeM[i].y   = TO_FIXED(b - t);
+            slot->touchPosOffsetM[i].y = TO_FIXED((t + b) / 2) - slot->position.y;
+        }
     }
 }
 
