@@ -896,7 +896,7 @@ void RenderDevice::ProcessEvent(SDL_Event event)
                             SaveSettingsINI(true);
                         }
                         break;
-                    case SDL_SCANCODE_W:
+                    case SDL_SCANCODE_V: // not W: W is the game's Y button (swap)
                         if (!event.key.repeat) {
                             smDeskWide ^= 1;
                             SM_DeskApply(true);
