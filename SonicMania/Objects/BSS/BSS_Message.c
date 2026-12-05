@@ -241,7 +241,7 @@ void BSS_Message_State_LoadPrevScene(void)
 
         SaveRAM *saveRAM = SaveGame_GetSaveRAM();
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE)
+        if (isEncoreLevels()) // sonicmania-mobile (#37)
             RSDK.SetScene("Encore Mode", "");
         else
 #endif

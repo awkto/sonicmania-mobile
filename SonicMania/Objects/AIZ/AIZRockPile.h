@@ -37,6 +37,9 @@ struct ObjectAIZRockPile {
 };
 
 // Entity Class
+// sonicmania-mobile (#37): a Mighty-only pile that any lead can break (Encore levels under Mania rules)
+#define AIZROCKPILE_ANYLEAD (0x37)
+
 struct EntityAIZRockPile {
     RSDK_ENTITY
     int32 size;

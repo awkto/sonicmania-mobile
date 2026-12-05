@@ -453,7 +453,7 @@ bool32 GHZ2Outro_Cutscene_LoadCPZ1(EntityCutsceneSeq *host)
         globals->enableIntro = true;
 
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE)
+        if (isEncoreLevels()) // sonicmania-mobile (#37)
             RSDK.SetScene("Encore Mode", "Chemical Plant Zone+ 1");
         else
 #endif
@@ -469,7 +469,7 @@ bool32 GHZ2Outro_Cutscene_LoadCPZ1(EntityCutsceneSeq *host)
 void GHZ2Outro_Cutscene_SkipCB(void)
 {
 #if MANIA_USE_PLUS
-    if (globals->gameMode == MODE_ENCORE)
+    if (isEncoreLevels()) // sonicmania-mobile (#37)
         RSDK.SetScene("Encore Mode", "Chemical Plant Zone+ 1");
     else
 #endif

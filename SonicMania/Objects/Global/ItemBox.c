@@ -102,6 +102,11 @@ void ItemBox_Create(void *data)
         self->contentsPos.y = self->position.y + (self->direction == FLIP_NONE ? -TO_FIXED(3) : TO_FIXED(3));
 
         EntityPlayer *player = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
+#if MANIA_USE_PLUS
+        // sonicmania-mobile (#37): Encore levels under Mania rules have no character pool: a "Change" box is a 1UP
+        if (self->type == ITEMBOX_STOCK && globals->gameMode != MODE_ENCORE && globals->gameMode != MODE_COMPETITION)
+            self->type = ITEMBOX_1UP_SONIC;
+#endif
         switch (self->type) {
             case ITEMBOX_1UP_SONIC:
             case ITEMBOX_1UP_TAILS:

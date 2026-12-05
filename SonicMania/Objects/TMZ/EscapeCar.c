@@ -48,7 +48,7 @@ void EscapeCar_Create(void *data)
         self->updateRange.y = 0x800000;
 
 #if MANIA_USE_PLUS
-        if (globals->gameMode == MODE_ENCORE) {
+        if (isEncoreLevels() /* sonicmania-mobile (#37) */) {
             self->state = EscapeCar_StateEncore_Setup;
             RSDK.SetSpriteAnimation(EscapeCar->aniFrames, 8, &self->driverAnimator, true, 0);
         }
@@ -106,7 +106,7 @@ void EscapeCar_StateMania_AwaitPlayer(void)
             player->velocity.x -= 0x1000;
         }
 #if MANIA_USE_PLUS
-        if (globals->gameMode != MODE_ENCORE && player->position.x > self->position.x - 0x400000)
+        if (!isEncoreLevels() /* sonicmania-mobile (#37) */ && player->position.x > self->position.x - 0x400000)
 #else
         if (player->position.x > self->position.x - 0x400000)
 #endif
@@ -138,7 +138,7 @@ void EscapeCar_StateMania_AwaitPlayer(void)
 
     if (self->driverAnimator.animationID == 3 + self->driver) {
 #if MANIA_USE_PLUS
-        if (globals->gameMode != MODE_ENCORE) {
+        if (!isEncoreLevels() /* sonicmania-mobile (#37) */) {
 #endif
             if (self->driverAnimator.frameID == self->driverAnimator.frameCount - 1)
                 RSDK.SetSpriteAnimation(EscapeCar->aniFrames, 4 + self->driver, &self->driverAnimator, true, 0);
@@ -286,7 +286,7 @@ void EscapeCar_EditorDraw(void)
     self->updateRange.y = 0x800000;
 
 #if MANIA_USE_PLUS
-    if (globals->gameMode == MODE_ENCORE) {
+    if (isEncoreLevels() /* sonicmania-mobile (#37) */) {
         self->state = EscapeCar_StateEncore_Setup;
         RSDK.SetSpriteAnimation(EscapeCar->aniFrames, 8, &self->driverAnimator, true, 0);
     }

@@ -348,7 +348,7 @@ int32 Zone_GetZoneID(void)
     if (RSDK.CheckSceneFolder("ERZ"))
         return ZONE_ERZ;
 #if MANIA_USE_PLUS
-    if (RSDK.CheckSceneFolder("AIZ") && globals->gameMode == MODE_ENCORE)
+    if (RSDK.CheckSceneFolder("AIZ") && isEncoreLevels()) // sonicmania-mobile (#37)
         return ZONE_AIZ;
 #endif
     return ZONE_INVALID;

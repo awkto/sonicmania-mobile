@@ -59,6 +59,16 @@ void BreakableWall_Create(void *data)
         self->drawFX |= FX_FLIP;
 
         if (!SceneInfo->inEditor) {
+#if MANIA_USE_PLUS
+            // sonicmania-mobile (#37): Encore levels under Mania rules can't count on swapping to Mighty. In AIZ Encore the
+            // Mighty-only floor is the only way on (the swap tutorial), so there it opens by itself. Elsewhere
+            // Mighty-only walls are side routes and stay as they are, as do Knuckles-or-Mighty ones.
+            if (self->onlyMighty && !self->onlyKnux && globals->gameMode != MODE_ENCORE && isEncoreLevels()
+                && RSDK.CheckSceneFolder("AIZ")) {
+                self->onlyMighty = false;
+                BreakableWall_MarkCrumble(self);
+            }
+#endif
             self->visible       = false;
             self->drawGroup     = Zone->objectDrawGroup[1];
             self->active        = ACTIVE_BOUNDS;
@@ -364,9 +374,35 @@ void BreakableWall_CheckBreak_Wall(void)
         Player_CheckCollisionBox(player, self, &self->hitbox);
     }
 }
+
+// sonicmania-mobile (#37): the Mighty-only floor in AIZ Encore under Mania rules is opened in advance (it is hidden and
+// is the only way on past the cliff)
+#define BREAKWALL_CRUMBLE_MARK (0x37C0) // kept in the floor's timer (only debris tiles use it)
+
+void BreakableWall_MarkCrumble(EntityBreakableWall *wall) { wall->timer = BREAKWALL_CRUMBLE_MARK; }
+
+static bool32 BreakableWall_IsCrumble(EntityBreakableWall *wall)
+{
+    return wall->timer == BREAKWALL_CRUMBLE_MARK && globals->gameMode != MODE_ENCORE && isEncoreLevels();
+}
+
 void BreakableWall_CheckBreak_Floor(void)
 {
     RSDK_THIS(BreakableWall);
+
+    // sonicmania-mobile (#37): the floor opens by itself as it comes into range, so the shaft is already there to
+    // drop into when the lead reaches the cliff
+    if (BreakableWall_IsCrumble(self)) {
+        BreakableWall_Break(self, FLIP_Y);
+        // ...and a yellow spring at the foot of the cliff takes a lead who jumped the hole up over it. It takes the floor's
+        // own slot: a temporary entity could be reused by the debris.
+        int32 springX = self->position.x + TO_FIXED(160);
+        int32 springY = self->position.y - TO_FIXED(self->size.y * 8) - TO_FIXED(8);
+        RSDK.ResetEntity(self, Spring->classID, INT_TO_VOID(SPRING_VERT_YELLOW));
+        self->position.x = springX;
+        self->position.y = springY;
+        return;
+    }
 
     foreach_active(Player, player)
     {

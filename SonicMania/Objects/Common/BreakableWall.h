@@ -99,6 +99,7 @@ void BreakableWall_CheckBreak_BurrowFloorUp(void);
 void BreakableWall_CheckBreak_Ceiling(void);
 
 void BreakableWall_Break(EntityBreakableWall *self, uint8 direction);
+void BreakableWall_MarkCrumble(EntityBreakableWall *wall); // sonicmania-mobile (#37)
 
 // Misc
 void BreakableWall_GiveScoreBonus(EntityPlayer *player);

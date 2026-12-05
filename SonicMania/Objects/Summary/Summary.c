@@ -217,7 +217,7 @@ void Summary_LoadTimes(void)
 {
     RSDK_THIS(Summary);
 
-    if (globals->gameMode == MODE_ENCORE) {
+    if (isEncoreLevels()) { // sonicmania-mobile (#37)
         if (Localization->language == LANGUAGE_JP || sku_region == REGION_JP)
             Summary_SetTextString(1, self->gameModeLabel, "STORY MODE PLUS");
         else

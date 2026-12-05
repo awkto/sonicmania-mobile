@@ -406,7 +406,19 @@ bool32 EncoreIntro_Cutscene_BuddySelect(EntityCutsceneSeq *host)
 
     player->drawGroup      = Zone->playerDrawGroup[1];
     EntityPlayer *selBuddy = RSDK_GET_ENTITY(SLOT_PLAYER3, Player);
-    if (player->position.x > selBuddy->position.x - 0x380000) {
+    if (globals->gameMode == MODE_MANIA) {
+        // sonicmania-mobile (#37): under Mania rules there is no pick and no swap lesson: the story buddy is chosen at
+        // once (Ray if the save card's buddy is Ray, else Mighty) and only tags along until Green Hill hands over
+        int32 setup = SaveGame_GetSaveRAM()->zoneTimes[SAVEGAME_SETUP_SLOT];
+        if (SAVEGAME_SETUP_VALID(setup) && SAVEGAME_SETUP_BUDDY(setup) == ID_RAY) {
+            selBuddy                = RSDK_GET_ENTITY(SLOT_PLAYER4, Player);
+            globals->characterFlags = ID_SONIC | ID_RAY;
+        }
+        else {
+            globals->characterFlags = ID_SONIC | ID_MIGHTY;
+        }
+    }
+    else if (player->position.x > selBuddy->position.x - 0x380000) {
         globals->characterFlags = ID_SONIC | ID_MIGHTY;
     }
     else {
@@ -435,6 +447,11 @@ bool32 EncoreIntro_Cutscene_BuddySelect(EntityCutsceneSeq *host)
 
     EntityPlayer *buddy = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
     RSDK.CopyEntity(buddy, selBuddy, true);
+    // sonicmania-mobile (#37): the capsule builds Mighty and Ray by hand, never through Player_Create, so the copy was not
+    // flagged as a sidekick and kept player ID 2: when the buddy died it took the lead's death path, with no lives: Game Over
+    buddy->sidekick        = true;
+    buddy->playerID        = 1;
+    buddy->controllerID    = CONT_P2;
     buddy->drawGroup       = Zone->playerDrawGroup[1];
     buddy->state           = EncoreIntro_PlayerState_HandleAir;
     buddy->nextAirState    = StateMachine_None;
@@ -454,6 +471,8 @@ bool32 EncoreIntro_Cutscene_BuddySelect(EntityCutsceneSeq *host)
     Music_FadeOut(0.025);
     RSDK.PlaySfx(EncoreIntro->sfxHighFive, false, 0xFF);
 
+    if (globals->gameMode == MODE_MANIA) // sonicmania-mobile (#37): no swap lesson under Mania rules
+        return true;
     if (globals->characterFlags == (ID_SONIC | ID_RAY))
         CREATE_ENTITY(AIZEncoreTutorial, INT_TO_VOID(5), (buddy->position.x >> 1) + (player->position.x >> 1), player->position.y - 0x480000);
     else
@@ -974,11 +993,23 @@ bool32 EncoreIntro_Cutscene_RubyWarp(EntityCutsceneSeq *host)
     return false;
 }
 
+// sonicmania-mobile (#37): Encore levels under Mania rules play Angel Island as the story has it (Sonic, then Mighty or
+// Ray from the capsule); from Green Hill on, the characters chosen on the save card take over
+static void EncoreIntro_HandOverToSetup(void)
+{
+    if (globals->gameMode != MODE_MANIA)
+        return;
+    SaveGame_ApplySetup(SaveGame_GetSaveRAM());
+    globals->stock          = ID_NONE;
+    globals->characterFlags = ID_NONE;
+}
+
 bool32 EncoreIntro_Cutscene_LoadGHZ(EntityCutsceneSeq *host)
 {
     RSDK_THIS(EncoreIntro);
     Player->playerCount = 2;
     SaveGame_SavePlayerState();
+    EncoreIntro_HandOverToSetup();
     SaveGame_GetSaveRAM()->saveState = SAVEGAME_INPROGRESS; // save file is active
     RSDK.SetScene("Cutscenes", "Green Hill Zone");
     EncoreIntro->awaitingSaveFinish = true;
@@ -1106,6 +1137,7 @@ bool32 EncoreIntro_Cutscene_SkipAndFadeOut(EntityCutsceneSeq *host)
         RSDK_THIS(EncoreIntro);
         Player->playerCount = 2;
         SaveGame_SavePlayerState();
+        EncoreIntro_HandOverToSetup();
         SaveGame_GetSaveRAM()->saveState = SAVEGAME_INPROGRESS; // save file is active
         RSDK.SetScene("Encore Mode", "Green Hill Zone+ 1");
         EncoreIntro->awaitingSaveFinish = true;

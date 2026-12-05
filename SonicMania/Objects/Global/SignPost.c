@@ -383,7 +383,8 @@ void SignPost_CheckTouch(void)
                     }
                     else {
 #if MANIA_USE_PLUS
-                        if (globals->gameMode == MODE_ENCORE) {
+                        // sonicmania-mobile (#37): after free swaps the face is the lead at the time of the finish
+                        if (globals->gameMode == MODE_ENCORE || globals->swapStyle == SWAPSTYLE_FREE) {
                             switch (GET_CHARACTER_ID(1)) {
                                 default:
                                 case ID_SONIC:
