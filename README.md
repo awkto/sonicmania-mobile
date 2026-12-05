@@ -30,10 +30,10 @@ It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the R
 
 - Plays in the browser. Game data and saves are kept in the browser's own storage (IndexedDB) once you have picked your `Data.rsdk`.
 - 4:3 or 16:9, plus the same three zoom levels.
-- Desktop keys: arrows to move, `A` `S` `Q` for the game buttons, `Enter` for start, and these extras:
+- Desktop keys: arrows to move, `A` `S` `D` and `Q` `W` `E` for the game buttons (A B C, X Y Z; `W` = Y = swap), `Enter` for start, and these extras:
   - `Tab` or `F` (hold): fast-forward
   - `Z`: cycle zoom
-  - `W`: switch 4:3 / 16:9
+  - `V`: switch 4:3 / 16:9
   - `M`: level map
 - Touch layout at `/mobile/` (phones are sent there automatically), with buttons for settings, the level map, zoom (tap to cycle 3 levels) and fast-forward.
 - A **map viewer** (`map.html`) for every act: tile layers, objects drawn by the game's own code, object filters and search.
@@ -75,7 +75,7 @@ cmake --build build      # build/dependencies/RSDKv5/RSDKv5U
 
 On Windows, install `sdl2 libogg libtheora` with vcpkg and add `-DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake`
 (see the `windows` job in `.github/workflows/release.yml` for a fully static build).
-Put `Data.rsdk` next to the program. Desktop builds have the web version's hotkeys (`Z` zoom, `W` 16:9 / 4:3, `L` loose camera, `Tab`/`F` held = fast-forward), saved in `Settings.ini`; the level map and recorder are web-only for now. Plus content is the `plusContent` switch in `Settings.ini`;
+Put `Data.rsdk` next to the program. Desktop builds have the web version's hotkeys (`Z` zoom, `V` 16:9 / 4:3, `L` loose camera, `Tab`/`F` held = fast-forward), saved in `Settings.ini`; the level map and recorder are web-only for now. Plus content is the `plusContent` switch in `Settings.ini`;
 builds made with `-DRETRO_DISABLE_PLUS=ON` (as the releases are) default it to off.
 
 ### Releases

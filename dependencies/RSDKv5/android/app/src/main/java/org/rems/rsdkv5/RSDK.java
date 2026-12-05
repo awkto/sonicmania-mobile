@@ -370,6 +370,7 @@ public class RSDK extends GameActivity {
     public static native void nativeSetMenuScreen(int w, int h);
     public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title, 3 title video
     public static native boolean nativeInLevel();
+    public static native boolean nativeMenuTouch(); // the menu or title scene is up (landscape: taps off the controls go to it)
     public static native boolean nativeMapPause(boolean pause);
     public static native String nativeMapInfo();
     public static native void nativeMapRender(int layer, int px, int py, int w, int h, int shift, int[] out);

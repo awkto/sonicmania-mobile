@@ -233,7 +233,7 @@ void Player_LateUpdate(void)
                     }
                 }
 #if MANIA_USE_PLUS
-                else if (globals->gameMode == MODE_ENCORE) {
+                else if (isEncoreSwap()) { // sonicmania-mobile (#38): was MODE_ENCORE
                     EntityPlayer *sidekick = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
                     if (globals->stock == ID_NONE && !sidekick->classID) {
                         RSDK.SetEngineState(ENGINESTATE_FROZEN);
@@ -272,7 +272,7 @@ void Player_LateUpdate(void)
                         Music_JingleFadeOut(TRACK_DROWNING, false);
                     }
 #if MANIA_USE_PLUS
-                    else if (globals->gameMode == MODE_ENCORE) {
+                    else if (isEncoreSwap()) { // sonicmania-mobile (#38): was MODE_ENCORE
                         EntityPlayer *sidekick = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
                         if (globals->stock == ID_NONE && !sidekick->classID) {
                             SceneInfo->timeEnabled = false;
@@ -703,6 +703,19 @@ void Player_StageLoad(void)
         globals->playerID &= 0xFF;
         globals->playerID |= ID_KNUCKLES_ASSIST;
     }
+
+#if MANIA_USE_PLUS
+    // sonicmania-mobile (#38): a Mania game with Encore swapping gets its pair back each act (and on a restart):
+    // the current lead stays in front, the other one of the pair (fallen or not) follows
+    if (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE && (globals->swapPair >> 8)) {
+        int32 a = globals->swapPair & 0xFF, b = (globals->swapPair >> 8) & 0xFF, lead = GET_CHARACTER_ID(1);
+        if (lead == b)
+            globals->playerID = b | (a << 8);
+        else
+            globals->playerID = a | (b << 8);
+        globals->stock = ID_NONE;
+    }
+#endif
 
     Player->playerCount = 0;
     Player->active      = ACTIVE_ALWAYS;
@@ -1917,7 +1930,8 @@ void Player_HandleDeath(EntityPlayer *player)
         // Sidekicks just respawn, no biggie
 #if MANIA_USE_PLUS
         EntityPlayer *leader = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
-        if (globals->gameMode != MODE_ENCORE || (leader->state != Player_State_Death && leader->state != Player_State_Drown)) {
+        // sonicmania-mobile (#38): Encore swapping on Mania levels too
+        if (!isEncoreSwap() || (leader->state != Player_State_Death && leader->state != Player_State_Drown)) {
             player->angle            = 0x80;
             player->state            = Player_State_HoldRespawn;
             player->abilityPtrs[0]   = dust;
@@ -1966,7 +1980,8 @@ void Player_HandleDeath(EntityPlayer *player)
     else {
 #if MANIA_USE_PLUS
         // if we're in encore mode AND can swap to the next player, just do that
-        if (globals->gameMode == MODE_ENCORE && Player_SwapMainPlayer(false)) {
+        // sonicmania-mobile (#38): also on a Mania game set to swap ENCORE (the fallen lead is gone for the act)
+        if (isEncoreSwap() && Player_SwapMainPlayer(false)) {
             EntityPlayer *player2 = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
 
             globals->characterFlags &= ~(1 << HUD_CharacterIndexFromID(player2->characterID));
@@ -6440,8 +6455,8 @@ void Player_Input_P1(void)
                     Zone_StartFadeOut(64, 0xF0F0F0);
                 }
 
-                // sonicmania-mobile (#37): free swap trades the two chosen characters on Y outside Encore mode too
-                if ((globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_FREE)) && controller->keyY.press) {
+                // sonicmania-mobile (#37/#38): free / Encore swap trades the two chosen characters on Y outside Encore mode too
+                if ((globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle != SWAPSTYLE_NONE)) && controller->keyY.press) {
                     if (HUD->swapCooldown || !Player_CheckValidState(self) || !Player_SwapMainPlayer(false)) {
                         RSDK.PlaySfx(Player->sfxSwapFail, false, 0xFF);
                     }

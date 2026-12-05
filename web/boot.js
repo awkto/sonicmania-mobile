@@ -56,7 +56,7 @@ if (isTouch) {
   document.addEventListener('visibilitychange', () => { if (document.hidden && controls) controls.release(); });
 } else {
   // desktop hotkeys, caught before the game sees them:
-  //   Tab / F (hold) fast-forward · Z cycle zoom · W toggle 4:3 / 16:9
+  //   Tab / F (hold) fast-forward · Z cycle zoom · V toggle 4:3 / 16:9 (W is the game's Y button: swap)
   let ff = false;
   const ffSet = (on) => { if (on !== ff) { ff = on; setSpeed(on ? Number(store.get('ffSpeed', '3')) : 1); } };
   const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
@@ -81,17 +81,17 @@ if (isTouch) {
       }
       return;
     }
-    if (c !== 'KeyF' && c !== 'Tab' && c !== 'KeyZ' && c !== 'KeyW') return;
+    if (c !== 'KeyF' && c !== 'Tab' && c !== 'KeyZ' && c !== 'KeyV') return;
     e.preventDefault();
     e.stopPropagation();
     if (c === 'KeyF' || c === 'Tab') ffSet(true);
     else if (!e.repeat && c === 'KeyZ') setZoom((zoom + 1) % 3);
-    else if (!e.repeat && c === 'KeyW') setRatio(wide ? '43' : '169');
+    else if (!e.repeat && c === 'KeyV') setRatio(wide ? '43' : '169');
   }, true);
   addEventListener('keyup', (e) => {
     if ((window.LiveMap && LiveMap.open) || e.code === 'KeyM' || e.code === 'KeyR') { e.stopPropagation(); return; }
     if (e.code === 'KeyF' || e.code === 'Tab') { e.preventDefault(); e.stopPropagation(); ffSet(false); }
-    else if (e.code === 'KeyZ' || e.code === 'KeyW') e.stopPropagation();
+    else if (e.code === 'KeyZ' || e.code === 'KeyV') e.stopPropagation();
   }, true);
   addEventListener('blur', () => ffSet(false));
   $('gear').addEventListener('click', () => { openSettings(); $('gear').blur(); });

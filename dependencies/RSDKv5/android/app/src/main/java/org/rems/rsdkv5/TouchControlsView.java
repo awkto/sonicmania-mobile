@@ -204,6 +204,19 @@ public class TouchControlsView extends View {
         invalidate();
     }
 
+    // sonicmania-mobile (#37): fingers that went to the game screen instead of the controls (landscape menus)
+    private final android.util.SparseBooleanArray gameFingers = new android.util.SparseBooleanArray();
+
+    private static boolean menuTouch() {
+        try { return RSDK.nativeMenuTouch(); } catch (UnsatisfiedLinkError ignored) { return false; }
+    }
+
+    /** The overlay covers the game surface exactly (landscape), so its coordinates are the surface's. */
+    private void toGame(MotionEvent e, int i, int action) {
+        float x = e.getX(i) / Math.max(1, getWidth()), y = e.getY(i) / Math.max(1, getHeight());
+        RSDK.nativeOnTouch(e.getPointerId(i), action, x, y);
+    }
+
     /** Returns {control, mask} for a new touch. */
     private int[] capture(float x, float y) {
         if (Math.hypot(x - gearX, y - gearY) < gearR * 1.6f)
@@ -240,17 +253,34 @@ public class TouchControlsView extends View {
         int idx = e.getActionIndex();
         switch (action) {
             case MotionEvent.ACTION_DOWN:
-            case MotionEvent.ACTION_POINTER_DOWN:
-                pointers.put(e.getPointerId(idx), capture(e.getX(idx), e.getY(idx)));
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                int[] p = capture(e.getX(idx), e.getY(idx));
+                if (overlay && p[0] == CTRL_NONE && p[1] == 0 && menuTouch()) {
+                    // sonicmania-mobile (#37): in the menus a tap off the controls is a tap on the game screen
+                    gameFingers.put(e.getPointerId(idx), true);
+                    toGame(e, idx, MotionEvent.ACTION_DOWN);
+                    return true;
+                }
+                pointers.put(e.getPointerId(idx), p);
                 break;
+            }
             case MotionEvent.ACTION_MOVE:
                 for (int i = 0; i < e.getPointerCount(); i++) {
+                    if (gameFingers.get(e.getPointerId(i))) {
+                        toGame(e, i, MotionEvent.ACTION_MOVE);
+                        continue;
+                    }
                     int[] p = pointers.get(e.getPointerId(i));
                     if (p != null) update(p, e.getX(i), e.getY(i));
                 }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
+                if (gameFingers.get(e.getPointerId(idx))) {
+                    gameFingers.delete(e.getPointerId(idx));
+                    toGame(e, idx, MotionEvent.ACTION_UP);
+                    return true;
+                }
                 int[] p = pointers.get(e.getPointerId(idx));
                 pointers.remove(e.getPointerId(idx));
                 if (p != null && p[1] == GEAR && openSettings != null)
@@ -263,6 +293,9 @@ public class TouchControlsView extends View {
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
+                for (int i = 0; i < gameFingers.size(); i++)
+                    RSDK.nativeOnTouch(gameFingers.keyAt(i), MotionEvent.ACTION_UP, 0, 0);
+                gameFingers.clear();
                 pointers.clear();
                 break;
         }

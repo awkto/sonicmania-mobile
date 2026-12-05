@@ -574,6 +574,7 @@ bool32 SaveGame_ApplySetup(SaveRAM *saveRAM)
 {
     globals->swapStyle    = globals->gameMode == MODE_ENCORE ? SWAPSTYLE_ENCORE : SWAPSTYLE_NONE;
     globals->encoreLevels = false;
+    globals->swapPair     = 0;
     if (!saveRAM)
         return false;
 
@@ -588,8 +589,14 @@ bool32 SaveGame_ApplySetup(SaveRAM *saveRAM)
     globals->playerID     = lead | (buddy << 8);
     globals->swapStyle    = SAVEGAME_SETUP_SWAP(setup);
     globals->encoreLevels = SAVEGAME_SETUP_ENCORELV(setup);
-    if (globals->swapStyle > SWAPSTYLE_ENCORE || (globals->swapStyle == SWAPSTYLE_FREE && !buddy))
+    if (globals->swapStyle > SWAPSTYLE_ENCORE || (globals->swapStyle != SWAPSTYLE_NONE && !buddy && globals->gameMode != MODE_ENCORE))
         globals->swapStyle = SWAPSTYLE_NONE;
+    if (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE) {
+        // #38: Encore swapping between the two chosen characters on the Mania levels: no character pool
+        globals->swapPair       = globals->playerID;
+        globals->stock          = ID_NONE;
+        globals->characterFlags = 0;
+    }
     return true;
 }
 
@@ -598,7 +605,13 @@ void SaveGame_StoreSetup(SaveRAM *saveRAM)
 {
     if (!saveRAM || !SAVEGAME_SETUP_VALID(saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT]))
         return;
-    saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] =
-        SAVEGAME_SETUP_PACK(GET_CHARACTER_ID(1), GET_CHARACTER_ID(2), globals->swapStyle, globals->encoreLevels);
+    int32 lead = GET_CHARACTER_ID(1), buddy = GET_CHARACTER_ID(2);
+    if (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE && (globals->swapPair >> 8)) {
+        // #38: a fallen character is back next act: keep the pair, the current lead in front
+        int32 a = globals->swapPair & 0xFF, b = (globals->swapPair >> 8) & 0xFF;
+        buddy   = lead == b ? a : b;
+        lead    = lead == b ? b : a;
+    }
+    saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] = SAVEGAME_SETUP_PACK(lead, buddy, globals->swapStyle, globals->encoreLevels);
 }
 #endif

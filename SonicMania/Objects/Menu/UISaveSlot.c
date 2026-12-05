@@ -261,6 +261,7 @@ void UISaveSlot_Draw(void)
         }
     }
 
+    MobileMenu_DrawLandscapeSetup(self); // sonicmania-mobile (#37): buddy and swap rows under the card
     RSDK.DrawCircle(ScreenInfo->center.x, ScreenInfo->center.y, self->fxRadius, 0x000000, self->alpha, INK_ALPHA, true);
 }
 
@@ -401,6 +402,8 @@ void UISaveSlot_DrawPlayerIcon_Encore(uint8 playerID, bool32 isSilhouette, uint8
 void UISaveSlot_DrawPlayerIcons(int32 drawX, int32 drawY)
 {
     RSDK_THIS(UISaveSlot);
+    if (MobileMenu_DrawLandscapePlayers(self, drawX, drawY)) // sonicmania-mobile (#37): lead + buddy in landscape
+        return;
     Vector2 drawPos;
 
     RSDK.SetSpriteAnimation(UISaveSlot->aniFrames, 1, &self->playersAnimator, true, 3);
@@ -1006,6 +1009,7 @@ void UISaveSlot_NextCharacter(void)
     self->buttonBouncePos    = 0x8000;
     self->buttonBounceOffset = 0;
 
+    MobileMenu_LeadFromFrame(self); // sonicmania-mobile (#37): the play setup follows the arrows
     RSDK.PlaySfx(UIWidgets->sfxBleep, false, 255);
 
     UISaveSlot_HandleSaveIcons();
@@ -1029,6 +1033,7 @@ void UISaveSlot_PrevCharacter(void)
     self->buttonBouncePos    = 0x8000;
     self->buttonBounceOffset = 0;
 
+    MobileMenu_LeadFromFrame(self); // sonicmania-mobile (#37): the play setup follows the arrows
     RSDK.PlaySfx(UIWidgets->sfxBleep, false, 255);
 
     UISaveSlot_HandleSaveIcons();
