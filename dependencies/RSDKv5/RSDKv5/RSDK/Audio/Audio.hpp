@@ -20,6 +20,7 @@ struct SFXInfo {
     int32 playCount;
     uint8 maxConcurrentPlays;
     uint8 scope;
+    uint8 isJump; // sonicmania-mobile: the player's jump sound (Global/Jump.wav), played at the jump volume setting
 };
 
 struct ChannelInfo {
@@ -98,6 +99,12 @@ inline uint16 GetSfx(const char *sfxName)
     return -1;
 }
 int32 PlaySfx(uint16 sfx, uint32 loopPoint, uint32 priority);
+// sonicmania-mobile: jump sound volume in percent (100 = the game's own); only the jump sfx scales. Settings.ini [Audio] jumpVolume
+extern int32 smJumpVolume;
+void SM_SetJumpVolume(int32 percent);
+// sonicmania-mobile: global music / sound effect volume in percent (0-100), live; the jump volume is applied on top of the sfx volume
+void SM_SetMusicVolume(int32 percent);
+void SM_SetSfxVolume(int32 percent);
 inline void StopSfx(uint16 sfx)
 {
 #if !RETRO_USE_ORIGINAL_CODE

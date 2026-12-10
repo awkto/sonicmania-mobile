@@ -105,6 +105,9 @@ EMSCRIPTEN_KEEPALIVE uint16 *web_dbg_frame(int32 *pitchOut)
 }
 EMSCRIPTEN_KEEPALIVE void web_set_zoom(int32 lines) { SM_SetZoom(lines); }
 EMSCRIPTEN_KEEPALIVE void web_set_loose_camera(int32 on) { SM_SetLooseCamera(on); }
+EMSCRIPTEN_KEEPALIVE void web_set_jump_volume(int32 percent) { SM_SetJumpVolume(percent); }
+EMSCRIPTEN_KEEPALIVE void web_set_music_volume(int32 percent) { SM_SetMusicVolume(percent); }
+EMSCRIPTEN_KEEPALIVE void web_set_sfx_volume(int32 percent) { SM_SetSfxVolume(percent); }
 
 // touch debugging: what the engine currently sees (count, x0, y0, screen w/h, frame, screen x/y)
 EMSCRIPTEN_KEEPALIVE void web_touch_state(float *out)

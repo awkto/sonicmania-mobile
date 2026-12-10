@@ -6245,7 +6245,11 @@ void Player_JumpAbility_Tails(void)
 {
     RSDK_THIS(Player);
 
-    if (self->jumpPress && self->jumpAbilityState == 1
+    // sonicmania-mobile (#41): "sidekick flight assist off" keeps the AI sidekick Tails from flying (no carrying or assisting
+    // the leader); a Tails the player controls flies as usual. The stock fly-in when the sidekick falls behind is kept.
+    bool32 flightOff = globals->noSidekickFlight && self->stateInput == Player_Input_P2_AI;
+
+    if (!flightOff && self->jumpPress && self->jumpAbilityState == 1
         && (self->stateInput != Player_Input_P2_AI
             || (self->up
 #if MANIA_USE_PLUS
