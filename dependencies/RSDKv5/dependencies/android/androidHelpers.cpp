@@ -300,6 +300,7 @@ JNIEXPORT void JNICALL jnifunc(nativeMapReturn, RSDK, jint category, jint pos) {
 // sonicmania-mobile: zoom changes apply right away (next engine frame)
 JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZoom(lines); }
 JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on) { RSDK::SM_SetLooseCamera(on); }
+JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent) { RSDK::SM_SetJumpVolume(percent); }
 // sonicmania-mobile: portrait touch menus (w = 0: off); the activity polls nativeMenuActive to switch its layout
 JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h) { RSDK::SM_SetMenuScreen(w, h, 0, 0); }
 // 0 game, 1 menu, 2 intro (logos / title), 3 intro while a video plays (the shell restarts the backdrop fade)

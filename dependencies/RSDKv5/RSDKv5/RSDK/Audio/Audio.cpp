@@ -317,6 +317,7 @@ void RSDK::LoadSfxToSlot(char *filename, uint8 slot, uint8 plays, uint8 scope)
         HASH_COPY_MD5(sfxList[slot].hash, hash);
         sfxList[slot].scope              = scope;
         sfxList[slot].maxConcurrentPlays = plays;
+        sfxList[slot].isJump             = strcmp(filename, "Global/Jump.wav") == 0;
 
         uint8 type = fullFilePath[strlen(fullFilePath) - 1];
         if (type == 'v' || type == 'V') { // A very loose way of checking that we're trying to load a '.wav' file.
@@ -438,6 +439,9 @@ void RSDK::LoadSfx(char *filename, uint8 plays, uint8 scope)
         LoadSfxToSlot(filename, id, plays, scope);
 }
 
+int32 RSDK::smJumpVolume = 100;
+void RSDK::SM_SetJumpVolume(int32 percent) { smJumpVolume = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
+
 int32 RSDK::PlaySfx(uint16 sfx, uint32 loopPoint, uint32 priority)
 {
     if (sfx >= SFX_COUNT || !sfxList[sfx].scope)
@@ -490,7 +494,7 @@ int32 RSDK::PlaySfx(uint16 sfx, uint32 loopPoint, uint32 priority)
     channels[slot].bufferPos    = 0;
     channels[slot].samplePtr    = sfxList[sfx].buffer;
     channels[slot].sampleLength = sfxList[sfx].length;
-    channels[slot].volume       = 1.0f;
+    channels[slot].volume       = sfxList[sfx].isJump ? smJumpVolume * 0.01f : 1.0f;
     channels[slot].pan          = 0.0f;
     channels[slot].speed        = TO_FIXED(1);
     channels[slot].soundID      = sfx;

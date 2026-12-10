@@ -51,6 +51,7 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h);
 extern "C" JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK);
 extern "C" JNIEXPORT jboolean JNICALL jnifuncN(nativeInLevel, RSDK);

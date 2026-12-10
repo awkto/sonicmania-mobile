@@ -321,6 +321,7 @@ public class RSDK extends GameActivity {
         try {
             nativeSetZoom(Prefs.zoomLines(Prefs.zoom(this))); // zoom changed in settings -> apply now
             nativeSetLooseCamera(Prefs.looseCamera(this) ? 1 : 0);
+            nativeSetJumpVolume(Prefs.jumpVolume(this));
         } catch (UnsatisfiedLinkError e) {
             // engine library not loaded yet (first start); Settings.ini already has the zoom
         }
@@ -404,6 +405,8 @@ public class RSDK extends GameActivity {
 
     public static native void nativeSetZoom(int lines);
     public static native void nativeSetLooseCamera(int on);
+    /** jump sound volume in percent (100 = the game's own), live */
+    public static native void nativeSetJumpVolume(int percent);
     public static native void nativeSetMenuScreen(int w, int h);
     public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title, 3 title video
     public static native boolean nativeInLevel();

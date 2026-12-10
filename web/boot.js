@@ -391,6 +391,7 @@ $('play').addEventListener('click', async () => {
   $('canvas').focus();
   Module.callMain([]);
   if (Module._web_set_loose_camera) Module._web_set_loose_camera(store.get('loose', '0') === '1' ? 1 : 0);
+  if (Module._web_set_jump_volume) Module._web_set_jump_volume(parseInt(store.get('jumpVol', '100'), 10) || 100);
 });
 
 // ---- settings panel -------------------------------------------------------------------------
@@ -403,6 +404,7 @@ function openSettings() {
   $('set-classic').checked = store.get('classicMenus', '0') === '1';
   $('set-introbg').value = introBg();
   $('set-loose').checked = store.get('loose', '0') === '1';
+  $('set-jumpvol').value = store.get('jumpVol', '100');
   $('set-plus').checked = store.get('plus', '1') === '1';
   $('set-record').textContent = window.Recorder && Recorder.recording ? 'Stop and save' : 'Start recording';
   $('set-ff').value = store.get('ffSpeed', '3');
@@ -427,6 +429,10 @@ $('set-plus').addEventListener('change', (e) => reloadWith('plus', e.target.chec
 $('set-loose').addEventListener('change', (e) => {
   store.set('loose', e.target.checked ? '1' : '0');
   if (started && Module._web_set_loose_camera) Module._web_set_loose_camera(e.target.checked ? 1 : 0);
+});
+$('set-jumpvol').addEventListener('change', (e) => {
+  store.set('jumpVol', e.target.value);
+  if (started && Module._web_set_jump_volume) Module._web_set_jump_volume(parseInt(e.target.value, 10));
 });
 $('set-ff').addEventListener('change', (e) => {
   store.set('ffSpeed', e.target.value);

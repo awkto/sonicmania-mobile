@@ -322,6 +322,7 @@ void RSDK::LoadSettingsINI()
         customSettings.enableControllerDebugging = iniparser_getboolean(ini, "Game:enableControllerDebugging", false);
         customSettings.disableFocusPause         = iniparser_getboolean(ini, "Game:disableFocusPause", false);
         engine.fastForwardSpeed                  = iniparser_getint(ini, "Game:fastForwardSpeed", 8);
+        SM_SetJumpVolume(iniparser_getint(ini, "Audio:jumpVolume", 100)); // sonicmania-mobile
 #if RETRO_REV02
         // sonicmania-mobile: Plus content switch (Encore Mode, Mighty & Ray). Applies at start-up.
         // Default on; builds made with RETRO_DISABLE_PLUS default it off (the setting can still turn it on).
@@ -703,6 +704,7 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
         WriteText(file, "streamsEnabled=%s\n", (engine.streamsEnabled ? "y" : "n"));
         WriteText(file, "streamVolume=%f\n", engine.streamVolume);
         WriteText(file, "sfxVolume=%f\n", engine.soundFXVolume);
+        WriteText(file, "jumpVolume=%d\n", smJumpVolume); // sonicmania-mobile: percent, the jump sound only
 
         // ==========================
         // OPTIONS (decomp only)

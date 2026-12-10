@@ -38,6 +38,8 @@ public final class Prefs {
     public static boolean haptics(Context c) { return get(c).getBoolean("haptics", true); }
     /** Camera follows the player less tightly up and down (more so when zoomed out). */
     public static boolean looseCamera(Context c) { return get(c).getBoolean("looseCamera", false); }
+    /** Jump sound volume in percent (100, 50 or 20; any 0-100 is accepted); only the jump sound changes. */
+    public static int jumpVolume(Context c) { return Math.max(0, Math.min(100, get(c).getInt("jumpVolume", 100))); }
     /** the original gamepad-style menus instead of the portrait touch menus (applies at the next start) */
     public static boolean classicMenus(Context c) { return get(c).getBoolean("classicMenus", false); }
     public static int overlayOpacity(Context c) { return get(c).getInt("overlayOpacity", 45); }
@@ -56,6 +58,7 @@ public final class Prefs {
     public static void applyZoom(Context c) {
         setIni(c, "Video", "pixHeight", String.valueOf(zoomLines(zoom(c))));
         setIni(c, "Game", "plusContent", plus(c) ? "y" : "n");
+        setIni(c, "Audio", "jumpVolume", String.valueOf(jumpVolume(c)));
     }
 
     private static void setIni(Context c, String section, String key, String value) {
