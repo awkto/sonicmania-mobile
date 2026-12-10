@@ -6245,7 +6245,11 @@ void Player_JumpAbility_Tails(void)
 {
     RSDK_THIS(Player);
 
-    if (self->jumpPress && self->jumpAbilityState == 1
+    // sonicmania-mobile (#41): "no flight" turns off the flight of a Tails the player controls; the AI sidekick still flies
+    // back to the leader (and carries), so the buddy's catch-up is unchanged
+    bool32 flightOff = globals->noTailsFlight && self->stateInput != Player_Input_P2_AI;
+
+    if (!flightOff && self->jumpPress && self->jumpAbilityState == 1
         && (self->stateInput != Player_Input_P2_AI
             || (self->up
 #if MANIA_USE_PLUS
