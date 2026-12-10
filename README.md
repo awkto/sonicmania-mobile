@@ -100,7 +100,7 @@ Version 2 behaves like the menus:
 - **Option bits** (setup word, with the magic byte; they apply to every start and are never saved): bit 21 = sidekick flight assist off. A Tails the player controls flies and carries as usual; an AI sidekick Tails does not fly or carry the leader, and when it falls behind it drops in from above (as Sonic, Mighty and Ray do) instead of flying in. Bits 22-23 are reserved.
 
 Settings that are not part of a start go through `Settings.ini` and the engine's live setters:
-- `[Audio] jumpVolume` (percent, 0-100, default 100) scales the player's jump sound only (the sound `Global/Jump.wav`); other sounds are unchanged. Live setters: `RSDK.nativeSetJumpVolume(int)` on Android, `_web_set_jump_volume(int)` in the web build (the web settings panel has a select for 100 / 50 / 20 %).
+- `[Audio] jumpVolume` (percent, 0-100, default 100) scales the player's jump sound only (the sound `Global/Jump.wav`); other sounds are unchanged. Live setters: `RSDK.nativeSetJumpVolume(int)` on Android, `_web_set_jump_volume(int)` in the web build. Global volumes (percent 0-100, live, `[Audio] streamVolume` / `sfxVolume` at start-up): `nativeSetMusicVolume` / `nativeSetSfxVolume`, `_web_set_music_volume` / `_web_set_sfx_volume`; the jump volume is applied on top of the sound effect volume (the web settings panel has a select for 100 / 50 / 20 %).
 
 The embedding app provides the activity (a `GameActivity` with the methods `RSDK.java` has for the engine: `getFD`,
 `writeLog`, the loading icon, `setPixSize`, the `fs*` file walk) and decides where the game folder is.

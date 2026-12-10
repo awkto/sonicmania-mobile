@@ -407,6 +407,9 @@ public class RSDK extends GameActivity {
     public static native void nativeSetLooseCamera(int on);
     /** jump sound volume in percent (100 = the game's own), live */
     public static native void nativeSetJumpVolume(int percent);
+    /** global music / sound effect volume in percent (0-100), live; the jump volume sits on top of the sound effect volume */
+    public static native void nativeSetMusicVolume(int percent);
+    public static native void nativeSetSfxVolume(int percent);
     public static native void nativeSetMenuScreen(int w, int h);
     public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title, 3 title video
     public static native boolean nativeInLevel();

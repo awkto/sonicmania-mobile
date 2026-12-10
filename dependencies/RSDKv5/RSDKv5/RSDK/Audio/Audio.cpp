@@ -441,6 +441,8 @@ void RSDK::LoadSfx(char *filename, uint8 plays, uint8 scope)
 
 int32 RSDK::smJumpVolume = 100;
 void RSDK::SM_SetJumpVolume(int32 percent) { smJumpVolume = percent < 0 ? 0 : percent > 100 ? 100 : percent; }
+void RSDK::SM_SetMusicVolume(int32 percent) { engine.streamVolume = (percent < 0 ? 0 : percent > 100 ? 100 : percent) * 0.01f; }
+void RSDK::SM_SetSfxVolume(int32 percent) { engine.soundFXVolume = (percent < 0 ? 0 : percent > 100 ? 100 : percent) * 0.01f; }
 
 int32 RSDK::PlaySfx(uint16 sfx, uint32 loopPoint, uint32 priority)
 {
