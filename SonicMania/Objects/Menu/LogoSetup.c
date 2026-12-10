@@ -60,7 +60,7 @@ static void LogoSetup_DirectStart_Go(bool32 success)
     SaveRAM *saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, encore);
 
     // the options are per run: they are not part of the save
-    globals->noTailsFlight = (SAVEGAME_SETUP_OPTIONS(setupWord) & SAVEGAME_OPT_NOFLIGHT) != 0;
+    globals->noSidekickFlight = (SAVEGAME_SETUP_OPTIONS(setupWord) & SAVEGAME_OPT_NOSIDEKICKFLIGHT) != 0;
 
     TimeAttackData_Clear();
     globals->gameMode   = MODE_MANIA;
@@ -154,9 +154,9 @@ static void LogoSetup_DirectStart_Go(bool32 success)
     // the slot's play setup (#37: buddy, swap style), as the save select loads it; a new game without one has none (the defaults)
     SaveGame_ApplySetup(newGame && !noSave && !setup ? NULL : saveRAM);
 
-    LogHelpers_Print("sonicmania-mobile: direct start v%d slot %d %s %s mode %d rules %s player %X swap %d encoreLv %d noFlight %d", rq->version, slot,
+    LogHelpers_Print("sonicmania-mobile: direct start v%d slot %d %s %s mode %d rules %s player %X swap %d encoreLv %d noSidekickFlight %d", rq->version, slot,
                      noSave ? "no-save" : "save", newGame ? "new" : "continue", globals->gameMode, encore ? (encoreRules ? "encore" : "mania-on-encore") : "mania",
-                     globals->playerID, globals->swapStyle, globals->encoreLevels, globals->noTailsFlight);
+                     globals->playerID, globals->swapStyle, globals->encoreLevels, globals->noSidekickFlight);
 
     if (encore) {
         if (newGame) {

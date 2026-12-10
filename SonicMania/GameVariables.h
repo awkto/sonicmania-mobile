@@ -270,7 +270,7 @@ typedef struct {
     int32 swapStyle;    // SwapStyles: how the lead and the buddy trade places
     int32 encoreLevels; // Encore scenes under Mania rules (gameMode stays MODE_MANIA)
     int32 swapPair;     // #38: the chosen lead | buddy << 8 of a Mania game with Encore swapping (restored each act)
-    int32 noTailsFlight; // #41: a direct start asked for no flight: a Tails the player controls cannot fly or carry (per run, never saved)
+    int32 noSidekickFlight; // #41: sidekick flight assist off: an AI sidekick Tails does not fly or carry, it drops in when it falls behind (per run, never saved)
 } GlobalVariables;
 
 // sonicmania-mobile (#37): how the lead (P1) and the buddy (P2) swap

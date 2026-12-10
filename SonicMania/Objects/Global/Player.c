@@ -5812,7 +5812,9 @@ void Player_State_HoldRespawn(void)
             self->drawGroup      = Zone->playerDrawGroup[1] + 1;
             self->angle          = 128;
 
-            if ((self->characterID != ID_TAILS && self->characterID != ID_KNUCKLES) || globals->gameMode == MODE_ENCORE) {
+            // sonicmania-mobile (#41): a Tails sidekick without flight assist drops in like the other characters
+            if ((self->characterID != ID_TAILS && self->characterID != ID_KNUCKLES) || globals->gameMode == MODE_ENCORE
+                || (self->characterID == ID_TAILS && globals->noSidekickFlight)) {
                 self->state = Player_State_ReturnToPlayer;
                 self->drawFX |= FX_SCALE;
                 self->scale.x = 0x400;
@@ -6245,9 +6247,9 @@ void Player_JumpAbility_Tails(void)
 {
     RSDK_THIS(Player);
 
-    // sonicmania-mobile (#41): "no flight" turns off the flight of a Tails the player controls; the AI sidekick still flies
-    // back to the leader (and carries), so the buddy's catch-up is unchanged
-    bool32 flightOff = globals->noTailsFlight && self->stateInput != Player_Input_P2_AI;
+    // sonicmania-mobile (#41): "sidekick flight assist off" keeps the AI sidekick Tails from flying (no carrying or assisting
+    // the leader); a Tails the player controls flies as usual. A sidekick that fell behind drops in instead (HoldRespawn).
+    bool32 flightOff = globals->noSidekickFlight && self->stateInput == Player_Input_P2_AI;
 
     if (!flightOff && self->jumpPress && self->jumpAbilityState == 1
         && (self->stateInput != Player_Input_P2_AI
