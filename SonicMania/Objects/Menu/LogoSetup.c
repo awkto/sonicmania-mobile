@@ -11,11 +11,15 @@ ObjectLogoSetup *LogoSetup;
 
 #if MANIA_USE_PLUS
 // sonicmania-mobile: direct start. A launcher that has its own save select can ask the game to skip its menus and start a
-// Mania Mode save slot at once (continue it, or a new game with a character): it writes DirectStart.bin into the game's user
-// folder before the engine starts. The request is used once (the game clears it); without the file nothing changes.
+// save slot at once (continue it, or a new game): it writes DirectStart.bin into the game's user folder before the engine
+// starts. The request is used once (the game clears it); without the file nothing changes.
+// Version 1: Mania Mode only. Version 2 (#39) uses the two reserved ints:
+//   reserved[0] = mode word: bits 0-7 mode (0 Mania, 1 Encore), bits 8-15 the Encore save bank (0..2, wraps)
+//   reserved[1] = setup word, the save's own SAVEGAME_SETUP_PACK form (lead, buddy, swap style) plus option bits 21-23
+//                 (bit 21 = no Tails flight). Applied to a new game and a no-save game; a continued save keeps its own setup.
 typedef struct {
     int32 magic;     // DIRECTSTART_MAGIC
-    int32 version;   // 1
+    int32 version;   // 1 or 2
     int32 slot;      // Mania Mode save slot 0..7, -1 = no save (a new game that is not saved)
     int32 newGame;   // 1: a new game in the slot (it is overwritten)
     int32 character; // new game: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Mighty, 5 Ray (4, 5 only with Plus)
@@ -40,8 +44,23 @@ static void LogoSetup_DirectStart_Go(bool32 success)
 {
     LogoSetup_DirectStartRequest *rq = &directStart;
     bool32 noSave                     = rq->slot < 0;
-    int32 slot                        = noSave ? NO_SAVE_SLOT : (rq->slot & 7);
-    SaveRAM *saveRAM                  = (SaveRAM *)SaveGame_GetDataPtr(slot, false);
+    bool32 plus                       = API.CheckDLC(DLC_PLUS);
+
+    // version 2: Encore mode (Plus only; without Plus it is a Mania game), its save bank, the setup and option bits
+    bool32 encore    = rq->version >= 2 && (rq->reserved[0] & 0xFF) == 1 && plus;
+    int32 setupWord  = rq->version >= 2 ? rq->reserved[1] : 0;
+    int32 setup      = SaveGame_SanitizeSetup(setupWord, encore, plus);
+    // (SaveGame_SanitizeSetup leaves Encore swap to Encore mode.) An Encore game with ENCORE swap, or no setup, plays
+    // Encore's own rules and characters; one with NONE / FREE plays the Encore levels under Mania rules with the chosen characters
+    bool32 encoreRules = encore && (!setup || SAVEGAME_SETUP_SWAP(setup) == SWAPSTYLE_ENCORE);
+
+    int32 slot = NO_SAVE_SLOT;
+    if (!noSave)
+        slot = encore ? ((rq->reserved[0] >> 8) & 0xFF) % 3 : (rq->slot & 7);
+    SaveRAM *saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, encore);
+
+    // the options are per run: they are not part of the save
+    globals->noTailsFlight = (SAVEGAME_SETUP_OPTIONS(setupWord) & SAVEGAME_OPT_NOFLIGHT) != 0;
 
     TimeAttackData_Clear();
     globals->gameMode   = MODE_MANIA;
@@ -53,24 +72,60 @@ static void LogoSetup_DirectStart_Go(bool32 success)
     }
 
     int32 frame = rq->character;
-    if (frame < 0 || frame > 5 || (frame >= 4 && !API.CheckDLC(DLC_PLUS)))
+    if (frame < 0 || frame > 5 || (frame >= 4 && !plus))
         frame = 0;
 
     bool32 newGame = noSave || rq->newGame || saveRAM->saveState == SAVEGAME_BLANK;
     int32 zone     = 0;
-    if (newGame && !noSave) {
-        memset(saveRAM, 0, 0x400);
-        saveRAM->saveState         = SAVEGAME_INPROGRESS;
-        saveRAM->characterID       = frame;
-        saveRAM->zoneID            = 0;
-        saveRAM->lives             = 3;
-        saveRAM->collectedEmeralds = 0;
-        saveRAM->continues         = 0;
+    if (newGame) {
+        if (encore) {
+            frame             = 6; // the Encore save card
+            globals->gameMode = encoreRules ? MODE_ENCORE : MODE_MANIA;
+            globals->medalMods = MEDAL_NOTIMEOVER;
+        }
+        else if (setup) {
+            // the card's character for the chosen lead (0 = Sonic & Tails), as the menu does
+            int32 lead = SAVEGAME_SETUP_LEAD(setup), buddy = SAVEGAME_SETUP_BUDDY(setup);
+            frame      = lead == ID_SONIC && buddy == ID_TAILS ? 0
+                         : lead == ID_SONIC                    ? 1
+                         : lead == ID_TAILS                    ? 2
+                         : lead == ID_KNUCKLES                 ? 3
+                         : lead == ID_MIGHTY                   ? 4
+                                                               : 5;
+        }
+        if (!noSave) {
+            memset(saveRAM, 0, 0x400);
+            if (globals->gameMode != MODE_ENCORE)
+                saveRAM->saveState = SAVEGAME_INPROGRESS;
+            saveRAM->characterID       = frame;
+            saveRAM->zoneID            = 0;
+            saveRAM->lives             = 3;
+            saveRAM->collectedEmeralds = 0;
+            saveRAM->continues         = 0;
+        }
+        // the slot's play setup goes into the save as the menu stores it (Encore's own rules keep none)
+        if (setup && !encoreRules) {
+            saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] = setup;
+            if (encore) {
+                saveRAM->playerID = SAVEGAME_SETUP_LEAD(setup) | (SAVEGAME_SETUP_BUDDY(setup) << 8);
+                saveRAM->stock    = ID_NONE;
+            }
+        }
     }
     else {
-        frame              = saveRAM->characterID;
-        globals->medalMods = saveRAM->medalMods;
-        zone               = saveRAM->zoneID;
+        if (encore) {
+            // a saved Encore game keeps the rules it was started with: Mania rules have a setup that is not ENCORE swap
+            int32 saved = saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT];
+            encoreRules = !(SAVEGAME_SETUP_VALID(saved) && SAVEGAME_SETUP_SWAP(saved) != SWAPSTYLE_ENCORE);
+            globals->gameMode = encoreRules ? MODE_ENCORE : MODE_MANIA;
+            frame             = encoreRules ? (saveRAM->playerID & 0xFF) : CHAR_SONIC;
+            globals->medalMods = MEDAL_NOTIMEOVER;
+        }
+        else {
+            frame              = saveRAM->characterID;
+            globals->medalMods = saveRAM->medalMods;
+        }
+        zone = saveRAM->zoneID;
         if (saveRAM->saveState == SAVEGAME_COMPLETE) {
             SaveGame_ClearCollectedSpecialRings();
             saveRAM->score    = 0;
@@ -81,23 +136,55 @@ static void LogoSetup_DirectStart_Go(bool32 success)
     }
     saveRAM->medalMods = globals->medalMods;
 
-    switch (frame) {
-        case 0: // Sonic & Tails
-        case 1: globals->playerID = ID_SONIC; break;
-        case 2: globals->playerID = ID_TAILS; break;
-        case 3: globals->playerID = ID_KNUCKLES; break;
-        case 4: globals->playerID = ID_MIGHTY; break;
-        case 5: globals->playerID = ID_RAY; break;
-        default: break;
+    if (!encore) {
+        switch (frame) {
+            case 0: // Sonic & Tails
+            case 1: globals->playerID = ID_SONIC; break;
+            case 2: globals->playerID = ID_TAILS; break;
+            case 3: globals->playerID = ID_KNUCKLES; break;
+            case 4: globals->playerID = ID_MIGHTY; break;
+            case 5: globals->playerID = ID_RAY; break;
+            default: break;
+        }
+        if (globals->medalMods & MEDAL_ANDKNUCKLES)
+            globals->playerID |= ID_KNUCKLES_ASSIST;
+        else if (!frame)
+            globals->playerID |= ID_TAILS_ASSIST;
     }
-    if (globals->medalMods & MEDAL_ANDKNUCKLES)
-        globals->playerID |= ID_KNUCKLES_ASSIST;
-    else if (!frame)
-        globals->playerID |= ID_TAILS_ASSIST;
-    // the slot's play setup (#37: buddy, swap style), as the save select loads it; a new game has none (the defaults)
-    SaveGame_ApplySetup(newGame && !noSave ? NULL : noSave ? (SaveRAM *)globals->noSaveSlot : saveRAM);
+    // the slot's play setup (#37: buddy, swap style), as the save select loads it; a new game without one has none (the defaults)
+    SaveGame_ApplySetup(newGame && !noSave && !setup ? NULL : saveRAM);
 
-    if (newGame) {
+    LogHelpers_Print("sonicmania-mobile: direct start v%d slot %d %s %s mode %d rules %s player %X swap %d encoreLv %d noFlight %d", rq->version, slot,
+                     noSave ? "no-save" : "save", newGame ? "new" : "continue", globals->gameMode, encore ? (encoreRules ? "encore" : "mania-on-encore") : "mania",
+                     globals->playerID, globals->swapStyle, globals->encoreLevels, globals->noTailsFlight);
+
+    if (encore) {
+        if (newGame) {
+            // Encore levels: Angel Island Encore plays as the story has it (Sonic, then Mighty or Ray from the capsule); under
+            // Mania rules the chosen characters take over at Green Hill (EncoreIntro)
+            globals->playerID          = ID_SONIC;
+            globals->stock             = ID_NONE;
+            globals->characterFlags    = ID_NONE;
+            globals->enableIntro       = true;
+            globals->suppressTitlecard = true;
+            RSDK.SetScene("Cutscenes", "Angel Island Zone Encore");
+        }
+        else {
+            if (encoreRules) {
+                globals->playerID       = saveRAM->playerID;
+                globals->stock          = saveRAM->stock;
+                globals->characterFlags = saveRAM->characterFlags;
+            }
+            else {
+                globals->stock          = ID_NONE;
+                globals->characterFlags = ID_NONE;
+            }
+            RSDK.SetScene("Encore Mode", "");
+            int32 resume = SaveGame_GetResumeIndex(saveRAM, zone, true, frame);
+            SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetEncoreListPos(zone, ACT_1, frame);
+        }
+    }
+    else if (newGame) {
         RSDK.SetScene("Cutscenes", "Angel Island Zone");
     }
     else {
@@ -116,7 +203,7 @@ static void LogoSetup_DirectStart_Go(bool32 success)
 
 static void LogoSetup_DirectStart_Loaded(int32 status)
 {
-    if (status != STATUS_OK || directStart.magic != DIRECTSTART_MAGIC || directStart.version != 1) {
+    if (status != STATUS_OK || directStart.magic != DIRECTSTART_MAGIC || (directStart.version != 1 && directStart.version != 2)) {
         directStartPending = false;
         return;
     }

@@ -600,6 +600,27 @@ bool32 SaveGame_ApplySetup(SaveRAM *saveRAM)
     return true;
 }
 
+// sonicmania-mobile (#39): a setup word from outside (direct start v2) corrected by the rules the menus allow: characters
+// that exist (Mighty and Ray need Plus), a buddy that differs from the lead, FREE swapping needs a buddy, and Encore
+// swapping is only for Encore mode. Returns the packed word for a game started in that mode (0 = no valid setup).
+int32 SaveGame_SanitizeSetup(int32 word, bool32 encoreMode, bool32 plus)
+{
+    if (!SAVEGAME_SETUP_VALID(word))
+        return 0;
+
+    int32 allowed = ID_SONIC | ID_TAILS | ID_KNUCKLES | (plus ? ID_MIGHTY | ID_RAY : 0);
+    int32 lead    = SAVEGAME_SETUP_LEAD(word);
+    int32 buddy   = SAVEGAME_SETUP_BUDDY(word);
+    int32 swap    = SAVEGAME_SETUP_SWAP(word);
+    if (!(lead & allowed) || (lead & (lead - 1)))
+        lead = ID_SONIC;
+    if (!(buddy & allowed) || (buddy & (buddy - 1)) || buddy == lead)
+        buddy = ID_NONE;
+    if (swap > SWAPSTYLE_ENCORE || (swap == SWAPSTYLE_FREE && !buddy) || (swap == SWAPSTYLE_ENCORE && !encoreMode))
+        swap = SWAPSTYLE_NONE;
+    return SAVEGAME_SETUP_PACK(lead, buddy, swap, encoreMode);
+}
+
 // sonicmania-mobile (#37): keep the current lead / buddy order (after free swaps) in a slot that has a setup
 void SaveGame_StoreSetup(SaveRAM *saveRAM)
 {
