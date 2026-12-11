@@ -77,6 +77,7 @@ void Zone_LateUpdate(void)
 
 void Zone_StaticUpdate(void)
 {
+    SaveGame_PublishEmeralds(); // sonicmania-mobile: the app reads the collected emeralds
     // Global timer, used to keep various objects in sync
     // This timer is reset every time a stage is loaded
     ++Zone->timer;
