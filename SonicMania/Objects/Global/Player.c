@@ -4615,9 +4615,23 @@ void Player_State_BubbleBounce(void)
         self->state = Player_State_Air;
     }
 }
+// sonicmania-mobile (#41): sidekick flight assist off; the app can switch it live (GetVideoSetting 0x5C03, -1 = not set)
+static bool32 Player_SidekickFlightOff(void)
+{
+    int32 live = RSDK.GetVideoSetting(0x5C03);
+    return live >= 0 ? live : globals->noSidekickFlight;
+}
+
 void Player_State_TailsFlight(void)
 {
     RSDK_THIS(Player);
+
+    // switched off mid-flight: the AI sidekick stops flying (a carried leader is let go)
+    if (self->stateInput == Player_Input_P2_AI && Player_SidekickFlightOff()) {
+        RSDK.SetSpriteAnimation(self->aniFrames, ANI_JUMP, &self->animator, false, 0);
+        self->state = Player_State_Air;
+        return;
+    }
 
     Player_HandleAirFriction();
 
@@ -6247,7 +6261,7 @@ void Player_JumpAbility_Tails(void)
 
     // sonicmania-mobile (#41): "sidekick flight assist off" keeps the AI sidekick Tails from flying (no carrying or assisting
     // the leader); a Tails the player controls flies as usual. The stock fly-in when the sidekick falls behind is kept.
-    bool32 flightOff = globals->noSidekickFlight && self->stateInput == Player_Input_P2_AI;
+    bool32 flightOff = Player_SidekickFlightOff() && self->stateInput == Player_Input_P2_AI;
 
     if (!flightOff && self->jumpPress && self->jumpAbilityState == 1
         && (self->stateInput != Player_Input_P2_AI

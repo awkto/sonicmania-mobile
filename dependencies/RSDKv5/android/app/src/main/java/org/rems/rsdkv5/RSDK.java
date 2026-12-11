@@ -409,6 +409,10 @@ public class RSDK extends GameActivity {
     public static native void nativeSetJumpVolume(int percent);
     /** global music / sound effect volume in percent (0-100), live; the jump volume sits on top of the sound effect volume */
     public static native void nativeSetMusicVolume(int percent);
+    /** the live collected chaos emeralds, bit i = emerald i (the active save, or the no-save game) */
+    public static native int nativeGetEmeralds();
+    /** sidekick flight assist off (the AI Tails does not fly or carry), live mid-act; the stock fly-in return stays */
+    public static native void nativeSetNoFlightAssist(boolean on);
     public static native void nativeSetSfxVolume(int percent);
     public static native void nativeSetMenuScreen(int w, int h);
     public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title, 3 title video

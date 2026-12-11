@@ -15,6 +15,17 @@ void SaveGame_LateUpdate(void) {}
 
 void SaveGame_StaticUpdate(void) {}
 
+// sonicmania-mobile: called every frame by Zone's static update (SaveGame's own has no static variables on Plus builds): tell the engine the collected chaos emeralds (bit i = emerald i) for the app (nativeGetEmeralds)
+void SaveGame_PublishEmeralds(void)
+{
+    int32 emeralds = 0;
+    if (globals->saveSlotID == NO_SAVE_SLOT)
+        emeralds = ((SaveRAM *)globals->noSaveSlot)->collectedEmeralds;
+    else if (SaveGame->saveRAM)
+        emeralds = SaveGame->saveRAM->collectedEmeralds;
+    RSDK.SetVideoSetting(0x5C04, emeralds & 0x7F);
+}
+
 void SaveGame_Draw(void) {}
 
 void SaveGame_Create(void *data) {}
