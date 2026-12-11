@@ -742,7 +742,7 @@ void OptionsMenu_AreYouSureDlg_YesCB_EraseSaveGame(void)
     }
 
     // Encore Slots
-    for (int32 i = 0; i < 3; ++i) {
+    for (int32 i = 0; i < SAVEGAME_ENCORE_BANKS; ++i) {
         int32 *saveRAM = SaveGame_GetDataPtr(i, true);
         memset(saveRAM, 0, 0x400);
     }
@@ -762,7 +762,7 @@ void OptionsMenu_AreYouSureDlg_YesCB_EraseAllData(void)
     }
 
     // Encore Slots
-    for (int32 i = 0; i < 3; ++i) {
+    for (int32 i = 0; i < SAVEGAME_ENCORE_BANKS; ++i) {
         int32 *saveRAM = SaveGame_GetDataPtr(i, true);
         memset(saveRAM, 0, 0x400);
     }

@@ -80,6 +80,69 @@ void UISubHeading_StageLoad(void) {}
 // Wouldn't it make more sense to make a "SaveSelectMenu" object like options, extras, time attack, competition and main menus have?
 
 #if MANIA_USE_PLUS
+// sonicmania-mobile (#42): the Encore save select has the scene's 3 cards; add cards for Encore banks 3-7 after them (same
+// spacing), appended to the control's buttons, and make the control wide enough for the whole row.
+static void UISubHeading_AddEncoreSlots(EntityUIControl *control)
+{
+    if (!control || !UISaveSlot)
+        return;
+
+    EntityUISaveSlot *last = NULL, *prev = NULL;
+    int32 present = 0;
+    for (int32 i = 0; i < control->buttonCount; ++i) {
+        EntityUISaveSlot *slot = (EntityUISaveSlot *)control->buttons[i];
+        if (slot && slot->classID == UISaveSlot->classID && slot->type == UISAVESLOT_REGULAR && slot->encoreMode) {
+            prev = last;
+            last = slot;
+            ++present;
+        }
+    }
+    if (!last || !prev || present != SAVEGAME_ENCORE_MAIN_BANKS)
+        return;
+
+    int32 pitchX = last->position.x - prev->position.x, pitchY = last->position.y - prev->position.y;
+    int32 added = 0;
+    for (int32 bank = SAVEGAME_ENCORE_MAIN_BANKS; bank < SAVEGAME_ENCORE_BANKS && control->buttonCount < UICONTROL_BUTTON_COUNT; ++bank) {
+        EntityUISaveSlot *slot = CREATE_ENTITY(UISaveSlot, NULL, last->position.x + pitchX * (bank - SAVEGAME_ENCORE_MAIN_BANKS + 1),
+                                               last->position.y + pitchY * (bank - SAVEGAME_ENCORE_MAIN_BANKS + 1));
+        if (!slot || slot->classID != UISaveSlot->classID)
+            break;
+        slot->type       = UISAVESLOT_REGULAR;
+        slot->encoreMode = true;
+        slot->slotID     = bank;
+        slot->parent     = (Entity *)control;
+        slot->startPos   = slot->position;
+        // the same wiring the scene's cards got
+        slot->processButtonCB   = last->processButtonCB;
+        slot->actionCB          = last->actionCB;
+        slot->selectedCB        = last->selectedCB;
+        slot->failCB            = last->failCB;
+        slot->touchCB           = last->touchCB;
+        slot->buttonEnterCB     = last->buttonEnterCB;
+        slot->buttonLeaveCB     = last->buttonLeaveCB;
+        slot->checkButtonEnterCB = last->checkButtonEnterCB;
+        slot->checkSelectedCB   = last->checkSelectedCB;
+        slot->active            = last->active;
+        slot->updateRange       = last->updateRange;
+        slot->visible           = last->visible;
+        slot->drawGroup         = last->drawGroup;
+        slot->state             = UISaveSlot_State_NotSelected;
+        control->buttons[control->buttonCount++] = (EntityUIButton *)slot;
+        ++added;
+
+        Entity *store      = SceneInfo->entity;
+        SceneInfo->entity  = (Entity *)slot;
+        UISaveSlot_LoadSaveInfo();
+        SceneInfo->entity  = store;
+    }
+
+    // the camera clamp is centred on the control: widen it to cover the added cards (they grow to the right, so the
+    // control's centre moves right by half of that too)
+    int32 grow = pitchX * added;
+    control->size.x += abs(grow);
+    LogHelpers_Print("sonicmania-mobile: Encore save select has %d more cards", added);
+}
+
 void UISubHeading_Initialize(void)
 {
     String tag;
@@ -155,6 +218,7 @@ void UISubHeading_SetupActions(void)
 
     EntityUIControl *saveSelEncore = ManiaModeMenu->encoreSaveSelect;
     saveSelEncore->menuUpdateCB    = UISubHeading_SaveSel_MenuUpdateCB;
+    UISubHeading_AddEncoreSlots(saveSelEncore);
 }
 
 void UISubHeading_HandleMenuReturn(int32 slot)
