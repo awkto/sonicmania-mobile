@@ -13,7 +13,16 @@ void SaveGame_Update(void) {}
 
 void SaveGame_LateUpdate(void) {}
 
-void SaveGame_StaticUpdate(void) {}
+void SaveGame_StaticUpdate(void)
+{
+    // sonicmania-mobile: tell the engine the collected chaos emeralds (bit i = emerald i) for the app (nativeGetEmeralds)
+    int32 emeralds = 0;
+    if (globals->saveSlotID == NO_SAVE_SLOT)
+        emeralds = ((SaveRAM *)globals->noSaveSlot)->collectedEmeralds;
+    else if (SaveGame->saveRAM)
+        emeralds = SaveGame->saveRAM->collectedEmeralds;
+    RSDK.SetVideoSetting(0x5C04, emeralds & 0x7F);
+}
 
 void SaveGame_Draw(void) {}
 

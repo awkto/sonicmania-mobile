@@ -180,6 +180,11 @@ void SM_SetZoom(int32 lines);
 void SM_PollZoom();
 void SM_SetAspect(int32 baseW);
 void SM_SetLooseCamera(int32 on);
+// sonicmania-mobile: sidekick flight assist off, live (-1 = not set by the app: the direct start option decides); the game reads it
+// with GetVideoSetting(0x5C03). The game publishes the collected chaos emeralds (bit i = emerald i) with SetVideoSetting(0x5C04).
+extern int32 smNoFlightAssist;
+extern int32 smEmeralds;
+void SM_SetNoFlightAssist(int32 on);
 extern int32 smLooseCamera;
 // sonicmania-mobile: portrait touch menus. The shell sets a portrait screen size (and, on SDL2, the window
 // size that fills the display); the menu scene then runs full screen at that size. smMenuActive says what is

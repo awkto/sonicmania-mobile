@@ -106,6 +106,8 @@ EMSCRIPTEN_KEEPALIVE uint16 *web_dbg_frame(int32 *pitchOut)
 EMSCRIPTEN_KEEPALIVE void web_set_zoom(int32 lines) { SM_SetZoom(lines); }
 EMSCRIPTEN_KEEPALIVE void web_set_loose_camera(int32 on) { SM_SetLooseCamera(on); }
 EMSCRIPTEN_KEEPALIVE void web_set_jump_volume(int32 percent) { SM_SetJumpVolume(percent); }
+EMSCRIPTEN_KEEPALIVE int32 web_get_emeralds(void) { return smEmeralds; }
+EMSCRIPTEN_KEEPALIVE void web_set_no_flight_assist(int32 on) { SM_SetNoFlightAssist(on); }
 EMSCRIPTEN_KEEPALIVE void web_set_music_volume(int32 percent) { SM_SetMusicVolume(percent); }
 EMSCRIPTEN_KEEPALIVE void web_set_sfx_volume(int32 percent) { SM_SetSfxVolume(percent); }
 
