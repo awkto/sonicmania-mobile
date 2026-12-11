@@ -14,7 +14,8 @@ ObjectLogoSetup *LogoSetup;
 // save slot at once (continue it, or a new game): it writes DirectStart.bin into the game's user folder before the engine
 // starts. The request is used once (the game clears it); without the file nothing changes.
 // Version 1: Mania Mode only. Version 2 (#39) uses the two reserved ints:
-//   reserved[0] = mode word: bits 0-7 mode (0 Mania, 1 Encore), bits 8-15 the Encore save bank (0..2, wraps)
+//   reserved[0] = mode word: bits 0-7 mode (0 Mania, 1 Encore), bits 8-15 the Encore save bank (0..7, wraps; #42: 0-2 are
+//   SaveData.bin records 10-12, 3-7 are SaveDataEncore.bin)
 //   reserved[1] = setup word, the save's own SAVEGAME_SETUP_PACK form (lead, buddy, swap style) plus option bits 21-23
 //                 (bit 21 = no Tails flight). Applied to a new game and a no-save game; a continued save keeps its own setup.
 typedef struct {
@@ -56,7 +57,7 @@ static void LogoSetup_DirectStart_Go(bool32 success)
 
     int32 slot = NO_SAVE_SLOT;
     if (!noSave)
-        slot = encore ? ((rq->reserved[0] >> 8) & 0xFF) % 3 : (rq->slot & 7);
+        slot = encore ? ((rq->reserved[0] >> 8) & 0xFF) % SAVEGAME_ENCORE_BANKS : (rq->slot & 7);
     SaveRAM *saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, encore);
 
     // the options are per run: they are not part of the save

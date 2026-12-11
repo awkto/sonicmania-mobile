@@ -40,13 +40,23 @@ void SaveGame_StageLoad(void)
 SaveRAM *SaveGame_GetSaveRAM(void) { return SaveGame->saveRAM; }
 
 #if MANIA_USE_PLUS
+// sonicmania-mobile (#42): Encore banks 0-2 are the records 10-12 of SaveData.bin as before; banks 3-7 live in a second file,
+// SaveDataEncore.bin (5 records of 0x400 bytes, the same record layout), so SaveData.bin keeps its size and format.
+static int32 saveRAMEncoreExt[0x100 * SAVEGAME_ENCORE_EXT_BANKS];
+static bool32 encoreExtFile = false; // SaveDataEncore.bin exists (it is written whenever it has data or existed)
+static int32 mainFileStatus = 0;     // result of the SaveData.bin step of a load / save, handed on to the second step
+
 int32 *SaveGame_GetDataPtr(int32 slot, bool32 encore)
 {
     if (slot == NO_SAVE_SLOT)
         return globals->noSaveSlot;
 
-    if (encore)
-        return &globals->saveRAM[0x100 * (slot % 3 + 10)];
+    if (encore) {
+        int32 bank = slot % SAVEGAME_ENCORE_BANKS;
+        if (bank < SAVEGAME_ENCORE_MAIN_BANKS)
+            return &globals->saveRAM[0x100 * (bank + 10)];
+        return &saveRAMEncoreExt[0x100 * (bank - SAVEGAME_ENCORE_MAIN_BANKS)];
+    }
     else
         return &globals->saveRAM[0x100 * (slot % 8)];
 }
@@ -211,6 +221,15 @@ void SaveGame_LoadFile(void (*callback)(bool32 success))
 }
 
 #if MANIA_USE_PLUS
+// the Encore extension file is loaded after SaveData.bin; a missing file is an empty extension (the load buffer is cleared)
+static void SaveGame_LoadExtFile_CB(int32 status)
+{
+    encoreExtFile = status == STATUS_OK;
+    SaveGame_LoadFile_Finish(mainFileStatus);
+}
+#endif
+
+#if MANIA_USE_PLUS
 void SaveGame_SaveFile(void (*callback)(bool32 success))
 #else
 void SaveGame_SaveFile(void (*callback)(void))
@@ -229,7 +248,7 @@ void SaveGame_SaveFile(void (*callback)(void))
         SaveGame->saveEntityPtr = SceneInfo->entity;
         SaveGame->saveCallback  = callback;
 #if MANIA_USE_PLUS
-        API_SaveUserFile("SaveData.bin", globals->saveRAM, sizeof(globals->saveRAM), SaveGame_SaveFile_CB, false);
+        API_SaveUserFile("SaveData.bin", globals->saveRAM, sizeof(globals->saveRAM), SaveGame_SaveMainFile_CB, false);
 #else
         API_SaveUserFile("SaveData.bin", globals->saveRAM, sizeof(globals->saveRAM), SaveGame_SaveFile_CB);
 #endif
@@ -419,6 +438,15 @@ void SaveGame_ResetPlayerState(void)
 }
 void SaveGame_LoadFile_CB(int32 status)
 {
+#if MANIA_USE_PLUS
+    mainFileStatus = status;
+    memset(saveRAMEncoreExt, 0, sizeof(saveRAMEncoreExt));
+    API_LoadUserFile("SaveDataEncore.bin", saveRAMEncoreExt, sizeof(saveRAMEncoreExt), SaveGame_LoadExtFile_CB);
+}
+
+void SaveGame_LoadFile_Finish(int32 status)
+{
+#endif
     bool32 success = false;
 #if MANIA_USE_PLUS
     if (status == STATUS_OK || status == STATUS_NOTFOUND) {
@@ -452,6 +480,28 @@ void SaveGame_LoadFile_CB(int32 status)
         SaveGame->loadEntityPtr = NULL;
     }
 }
+#if MANIA_USE_PLUS
+// SaveData.bin is written; then the Encore extension (only when it has data or the file exists), then the caller's callback
+static void SaveGame_SaveExtFile_CB(int32 status)
+{
+    encoreExtFile = encoreExtFile || status == STATUS_OK;
+    SaveGame_SaveFile_CB(mainFileStatus == STATUS_OK && status == STATUS_OK ? STATUS_OK : STATUS_ERROR);
+}
+
+void SaveGame_SaveMainFile_CB(int32 status)
+{
+    bool32 hasData = encoreExtFile;
+    for (int32 i = 0; !hasData && i < (int32)(sizeof(saveRAMEncoreExt) / sizeof(int32)); ++i) hasData = saveRAMEncoreExt[i] != 0;
+
+    if (!hasData) {
+        SaveGame_SaveFile_CB(status);
+        return;
+    }
+    mainFileStatus = status;
+    API_SaveUserFile("SaveDataEncore.bin", saveRAMEncoreExt, sizeof(saveRAMEncoreExt), SaveGame_SaveExtFile_CB, false);
+}
+#endif
+
 void SaveGame_SaveFile_CB(int32 status)
 {
     if (SaveGame->saveCallback) {

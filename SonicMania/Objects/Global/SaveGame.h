@@ -9,6 +9,11 @@ typedef enum {
     SAVEGAME_COMPLETE,
 } SaveGameStates;
 
+// sonicmania-mobile (#42): Encore save banks. 0-2 are records 10-12 of SaveData.bin, 3-7 are in SaveDataEncore.bin
+#define SAVEGAME_ENCORE_BANKS      (8)
+#define SAVEGAME_ENCORE_MAIN_BANKS (3)
+#define SAVEGAME_ENCORE_EXT_BANKS  (SAVEGAME_ENCORE_BANKS - SAVEGAME_ENCORE_MAIN_BANKS)
+
 typedef enum {
     SAVERECALL_NORMAL,
     SAVERECALL_DISABLED,
@@ -128,6 +133,8 @@ void SaveGame_SaveFile(void (*callback)(bool32 success));
 void SaveGame_SaveFile(void (*callback)(void));
 #endif
 void SaveGame_SaveLoadedCB(bool32 success);
+void SaveGame_LoadFile_Finish(int32 status);
+void SaveGame_SaveMainFile_CB(int32 status);
 void SaveGame_SaveGameState(void);
 void SaveGame_SaveProgress(void);
 void SaveGame_ClearRestartData(void);

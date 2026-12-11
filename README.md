@@ -88,16 +88,24 @@ On the first logos the game reads it, clears it, and does what its save select d
 | 3 | new game | 1 = start the slot over (a blank slot always starts new) |
 | 4 | character | new game, no setup word: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Mighty, 5 Ray (4 and 5 only with Plus) |
 | 5 | zone | a finished save: the zone to play (0-11), -1 = its own |
-| 6 | mode word (v2) | bits 0-7: 0 = Mania Mode, 1 = Encore Mode (Plus only, else Mania); bits 8-15: the Encore save bank 0-2 (wraps). Version 1: 0 |
+| 6 | mode word (v2) | bits 0-7: 0 = Mania Mode, 1 = Encore Mode (Plus only, else Mania); bits 8-15: the Encore save bank 0-7 (wraps modulo 8; see Encore save banks). Version 1: 0 |
 | 7 | setup word (v2) | same layout as the save's own play setup: `0x5E000000 \| lead \| buddy << 8 \| swap << 16`, with the character bits `1` Sonic, `2` Tails, `4` Knuckles, `8` Mighty, `16` Ray and swap `0` none, `1` free, `2` Encore. Option bits 21-23 are below. Version 1: 0 |
 
 Version 2 behaves like the menus:
 - **Mania mode**: a new game with a setup word uses that lead and buddy and swap style (stored in the save); without one it is the character of field 4.
-- **Encore mode**: bank 0-2 is the Encore save (the game's slots 10-12). Swap `2` (or no setup word) is Encore's own rules and characters; swap `0` or `1` plays the Encore levels under Mania rules with the chosen lead and buddy.
+- **Encore mode**: bank 0-7 is the Encore save (banks 0-2: the game's records 10-12 of `SaveData.bin`; banks 3-7: `SaveDataEncore.bin`, below). Swap `2` (or no setup word) is Encore's own rules and characters; swap `0` or `1` plays the Encore levels under Mania rules with the chosen lead and buddy.
 - **No save** (slot -1) works in both modes.
 - The setup word is applied to new games and no-save games only. A continued save keeps the setup and rules it was started with (an Encore save keeps its Encore or Mania rules).
 - An invalid combination is corrected the way the menus would: Mighty and Ray need Plus, the buddy cannot be the lead, free swapping needs a buddy, and Encore swapping is only for Encore mode (otherwise it becomes none).
 - **Option bits** (setup word, with the magic byte; they apply to every start and are never saved): bit 21 = sidekick flight assist off. A Tails the player controls flies and carries as usual; an AI sidekick Tails does not fly or carry the leader during play (it still flies back in the usual way after being left behind). Bits 22-23 are reserved.
+
+**Encore save banks** (the Encore save select shows 8 cards, like Mania Mode's 8 slots). Banks 0-2 are records 10-12 of `SaveData.bin`,
+exactly as in the original game, so existing save files load unchanged and `SaveData.bin` keeps its size and format (it still
+works with the PC and console versions). Banks 3-7 are in a second file next to it, `SaveDataEncore.bin`: five records of 0x400 bytes,
+bank 3 first, each with the same layout as a `SaveData.bin` record (the save state is the int at byte 0x58 of a record: 0 blank, 1 in progress,
+2 complete). The file is only written once a bank above 2 has data, and a missing file means those banks are empty. A launcher
+reading the saves takes record `10 + bank` of `SaveData.bin` for a bank 0-2, and record `bank - 3` of `SaveDataEncore.bin` for a bank 3-7.
+An app that still sends bank 0-2 behaves exactly as before; a build from before this change wraps a bank above 2 modulo 3.
 
 Settings that are not part of a start go through `Settings.ini` and the engine's live setters:
 - `[Audio] jumpVolume` (percent, 0-100, default 100) scales the player's jump sound only (the sound `Global/Jump.wav`); other sounds are unchanged. Live setters: `RSDK.nativeSetJumpVolume(int)` on Android, `_web_set_jump_volume(int)` in the web build. Global volumes (percent 0-100, live, `[Audio] streamVolume` / `sfxVolume` at start-up): `nativeSetMusicVolume` / `nativeSetSfxVolume`, `_web_set_music_volume` / `_web_set_sfx_volume`; the jump volume is applied on top of the sound effect volume (the web settings panel has a select for 100 / 50 / 20 %).
