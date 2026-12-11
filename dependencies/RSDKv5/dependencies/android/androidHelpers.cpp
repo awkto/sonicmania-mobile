@@ -301,7 +301,7 @@ JNIEXPORT void JNICALL jnifunc(nativeMapReturn, RSDK, jint category, jint pos) {
 JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZoom(lines); }
 JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on) { RSDK::SM_SetLooseCamera(on); }
 JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent) { RSDK::SM_SetJumpVolume(percent); }
-JNIEXPORT jint JNICALL jnifunc(nativeGetEmeralds, RSDK) { return RSDK::smEmeralds; }
+JNIEXPORT jint JNICALL jnifuncN(nativeGetEmeralds, RSDK) { return RSDK::smEmeralds; }
 JNIEXPORT void JNICALL jnifunc(nativeSetNoFlightAssist, RSDK, jboolean on) { RSDK::SM_SetNoFlightAssist(on ? 1 : 0); }
 JNIEXPORT void JNICALL jnifunc(nativeSetMusicVolume, RSDK, jint percent) { RSDK::SM_SetMusicVolume(percent); }
 JNIEXPORT void JNICALL jnifunc(nativeSetSfxVolume, RSDK, jint percent) { RSDK::SM_SetSfxVolume(percent); }

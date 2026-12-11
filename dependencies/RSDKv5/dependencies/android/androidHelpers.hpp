@@ -53,7 +53,7 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetMusicVolume, RSDK, jint percent);
-extern "C" JNIEXPORT jint JNICALL jnifunc(nativeGetEmeralds, RSDK);
+extern "C" JNIEXPORT jint JNICALL jnifuncN(nativeGetEmeralds, RSDK);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetNoFlightAssist, RSDK, jboolean on);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetSfxVolume, RSDK, jint percent);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h);
