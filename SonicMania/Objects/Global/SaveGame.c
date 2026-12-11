@@ -30,6 +30,7 @@ void SaveGame_Create(void *data) {}
 
 void SaveGame_StageLoad(void)
 {
+    SaveGame->active = ACTIVE_ALWAYS; // sonicmania-mobile: StaticUpdate publishes the collected emeralds every frame
 #if !MANIA_USE_PLUS
     SaveGame_LoadSaveData();
 #endif
