@@ -51,6 +51,15 @@ static volatile int32 smMenuPending = 0; // set when SM_SetMenuScreen changed th
 static int32 smMenuW = 0, smMenuH = 0;    // portrait menu screen (0 = menus keep the game size)
 static int32 smMenuWinW = 0, smMenuWinH = 0, smGameWinW = 0, smGameWinH = 0;
 int32 RSDK::smMenuActive = 0;
+int32 RSDK::smHostPause  = 0;
+void RSDK::SM_SetHostPause(int32 on) { smHostPause = on ? 1 : 0; }
+// a stage (act, special stage, bonus stage) is running: any scene that is not in the Presentation category (logos, title, menus)
+bool32 RSDK::SM_InPlay()
+{
+    if (sceneInfo.activeCategory >= sceneInfo.categoryCount)
+        return false;
+    return strcmp(sceneInfo.listCategory[sceneInfo.activeCategory].name, "Presentation") != 0;
+}
 int32 RSDK::smInLevel    = 0; // a Mania / Encore Mode stage is running (Android Back = pause there)
 void RSDK::SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH)
 {

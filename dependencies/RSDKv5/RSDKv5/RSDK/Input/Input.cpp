@@ -262,6 +262,11 @@ void RSDK::ProcessInput()
             InputState *rTrigger[] = { &controller[c].keyBumperR, &controller[c].keyTriggerR };
 #endif
 
+            if (smHostPause && SM_InPlay()) { // sonicmania-mobile: the host's pause screen takes Start in a stage
+                controller[c].keyStart.press = false;
+                controller[c].keyStart.down  = false;
+            }
+
             for (int32 i = 0; i < 12; ++i) {
                 if (cont[i]->press) {
                     if (cont[i]->down)

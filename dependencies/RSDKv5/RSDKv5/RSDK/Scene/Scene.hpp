@@ -194,6 +194,13 @@ void SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH);
 void SM_SetGameWindow(int32 winW, int32 winH);
 extern int32 smMenuActive;
 extern int32 smInLevel; // a Mania / Encore Mode stage is running
+// sonicmania-mobile: the host (an embedding app) owns the pause menu. With SM_SetHostPause(1) the Start button is not given to the game
+// while a stage is on (any scene outside the Presentation category: acts, special stages, bonus stages), so Mania's own PauseMenu is never
+// spawned from it; the host sees the button itself (the app's Start button / key) and shows its own pause screen. The game's menus, title and
+// cutscene screens (Presentation) keep Start as before.
+extern int32 smHostPause;
+void SM_SetHostPause(int32 on);
+bool32 SM_InPlay();
 #if RETRO_RENDERDEVICE_SDL2 || RETRO_RENDERDEVICE_EGL
 void SM_UpdateViewport(); // SDL2RenderDevice.cpp / EGLRenderDevice.cpp: picture rectangle after a size change
 #endif

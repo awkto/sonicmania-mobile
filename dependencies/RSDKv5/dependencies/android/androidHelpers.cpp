@@ -314,6 +314,10 @@ JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK)
         return 3;
     return RSDK::smMenuActive;
 }
+// sonicmania-mobile: the host shows the pause screen (Mania's own PauseMenu never opens from Start in a stage; see SM_SetHostPause)
+JNIEXPORT void JNICALL jnifunc(nativeSetHostPause, RSDK, jboolean on) { RSDK::SM_SetHostPause(on ? 1 : 0); }
+// a stage is running: an act, a special stage or a bonus stage (nativeInLevel: acts only)
+JNIEXPORT jboolean JNICALL jnifuncN(nativeInPlay, RSDK) { return RSDK::SM_InPlay() ? JNI_TRUE : JNI_FALSE; }
 JNIEXPORT jboolean JNICALL jnifuncN(nativeInLevel, RSDK) { return RSDK::smInLevel ? JNI_TRUE : JNI_FALSE; }
 // sonicmania-mobile (#37): the menus (and the title screen) take the taps that miss the landscape on-screen controls
 JNIEXPORT jboolean JNICALL jnifuncN(nativeMenuTouch, RSDK)
