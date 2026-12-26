@@ -111,6 +111,23 @@ EMSCRIPTEN_KEEPALIVE void web_set_no_flight_assist(int32 on) { SM_SetNoFlightAss
 EMSCRIPTEN_KEEPALIVE void web_set_flight_cancel(int32 on) { SM_SetFlightCancel(on); }
 EMSCRIPTEN_KEEPALIVE void web_set_music_volume(int32 percent) { SM_SetMusicVolume(percent); }
 EMSCRIPTEN_KEEPALIVE void web_set_sfx_volume(int32 percent) { SM_SetSfxVolume(percent); }
+// "Allow zoom out in boss fights" (SM_SetBossZoom): the page turns it off unless the player allowed it
+EMSCRIPTEN_KEEPALIVE void web_set_boss_zoom(int32 allow) { SM_SetBossZoom(allow); }
+// 1 while a boss holds the level at 240 lines (the page's zoom button is hidden)
+EMSCRIPTEN_KEEPALIVE int32 web_boss_zoom_held() { return SM_BossZoomHeld(); }
+// what the engine plays with now (the game's own options menu changes the volumes too), percent or 0 / 1; -1 = not set
+EMSCRIPTEN_KEEPALIVE int32 web_get_option(int32 id)
+{
+    switch (id) {
+        case 0: return (int32)(engine.streamVolume * 100.0f + 0.5f);
+        case 1: return (int32)(engine.soundFXVolume * 100.0f + 0.5f);
+        case 2: return smJumpVolume;
+        case 3: return SM_BossZoomAllowed();
+        case 4: return smNoFlightAssist;
+        case 5: return smFlightCancel;
+        default: return -1;
+    }
+}
 
 // touch debugging: what the engine currently sees (count, x0, y0, screen w/h, frame, screen x/y)
 EMSCRIPTEN_KEEPALIVE void web_touch_state(float *out)

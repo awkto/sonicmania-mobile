@@ -215,6 +215,7 @@ bool32 SM_InPlay();
 // the zoom back once it is over and the player left. The game's boss music (SetVideoSetting(0x5C06, 1 / 0)) is only a fallback that sets it.
 // The engine's default is allowed (an embedding host turns it off with SM_SetBossZoom(0)).
 void SM_SetBossZoom(int32 allow);
+int32 SM_BossZoomAllowed();
 void SM_ReportBoss(int32 active);
 #if SM_TEST_AIDS
 void SM_TestStart(); // boss zoom test aids, see Scene.cpp

@@ -73,7 +73,7 @@
   #gear:hover { opacity: 1 !important; }
 
   /* ---- shared surfaces ---- */
-  .layer { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
+  .layer { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 20px;
     padding-top: calc(20px + env(safe-area-inset-top)); padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .layer.hidden { display: none; }
   #overlay { z-index: 10; background:
@@ -84,7 +84,7 @@
     background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
     background-size: 32px 32px; mask-image: radial-gradient(circle at 50% 40%, #000 30%, transparent 75%); }
   #settings { z-index: 11; background: rgba(4,4,10,.72); backdrop-filter: blur(6px); overflow: auto; touch-action: pan-y; }
-  .card { position: relative; width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
+  .card { position: relative; margin: auto; width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
     border-radius: 24px; padding: 26px 24px 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05); }
 
   /* ---- start screen ---- */
@@ -149,6 +149,10 @@
   .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .switch input:checked { background: var(--accent); }
   .switch input:checked::after { transform: translateX(18px); }
+  .switch > span:not(.hint) { min-width: 0; padding-right: 14px; }
+  .switch > span > .hint { display: block; margin-top: 2px; }
+  input[type=range] { display: block; width: 100%; height: 26px; margin: 8px 0 0; accent-color: var(--accent); cursor: pointer; }
+  .opt .val { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .note { color: var(--dim); font-size: 12.5px; margin: 14px 2px 0; }
   .only-desktop { display: none !important; } body.desktop .only-desktop { display: block !important; }
   body.desktop .only-touch { display: none !important; }
@@ -208,22 +212,32 @@
         <select class="src" id="set-ratio"><option value="43" data-short="4:3 classic">4:3</option><option value="169" data-short="16:9 wide">16:9</option></select></div>
       <div class="opt"><div class="label">Zoom <span class="hint">see more of the level</span></div>
         <select class="src" id="set-zoom"><option value="0" data-short="Default">Default</option><option value="1" data-short="Zoom 1">Zoom 1</option><option value="2" data-short="Zoom 2">Zoom 2</option></select></div>
+      <label class="opt switch"><span>Allow zoom out in boss fights <span class="hint">Zooming out during boss fights can break arenas or camera locks</span></span><input type="checkbox" id="set-bosszoom"></label>
       <div class="opt only-touch"><div class="label">Intro background <span class="hint">around the title screen</span></div>
         <select class="src" id="set-introbg"><option value="sky" data-short="Sky and sea">Sky and sea</option><option value="menu" data-short="Menu yellow">Menu yellow</option><option value="bands" data-short="Title bands">Title card bands</option></select></div>
       <div class="opt only-touch"><div class="label">Layout <span class="hint">reloads</span></div>
         <select class="src" id="set-layout"><option value="portrait" data-short="Portrait">Portrait</option><option value="landscape" data-short="Landscape">Landscape</option></select></div>
     </div>
 
+    <div class="group"><h2>Sound</h2>
+      <div class="opt"><div class="label">Music volume <span class="val" id="val-musicvol"></span></div>
+        <input type="range" id="set-musicvol" min="0" max="100" step="1" aria-label="Music volume"></div>
+      <div class="opt"><div class="label">SFX volume <span class="val" id="val-sfxvol"></span></div>
+        <input type="range" id="set-sfxvol" min="0" max="100" step="1" aria-label="SFX volume"></div>
+      <div class="opt"><div class="label">Jump volume <span class="hint">the jump only, against everything else</span></div>
+        <select class="src" id="set-jumpvol"><option value="100">100%</option><option value="50">50%</option><option value="20">20%</option></select></div>
+    </div>
+
     <div class="group"><h2>Play</h2>
       <div class="opt"><div class="label">Fast-forward speed <span class="hint">while held</span></div>
         <select class="src" id="set-ff"><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option></select></div>
       <div class="opt"><div class="label">Record gameplay <span class="hint">saves a video file · desktop: R</span></div><button class="btn secondary" id="set-record" type="button">Start recording</button></div>
-      <label class="opt switch">Plus content <span class="hint">Encore Mode, Mighty &amp; Ray · needs Sonic Mania Plus · reloads</span><input type="checkbox" id="set-plus"></label>
-      <div class="opt"><div class="label">Jump sound volume <span class="hint">the jump only</span></div>
-        <select class="src" id="set-jumpvol"><option value="100">100%</option><option value="50">50%</option><option value="20">20%</option></select></div>
-      <label class="opt switch">Loose camera <span class="hint">screen moves less up and down</span><input type="checkbox" id="set-loose"></label>
+      <label class="opt switch"><span>Plus content <span class="hint">Encore Mode, Mighty &amp; Ray · needs Sonic Mania Plus · reloads</span></span><input type="checkbox" id="set-plus"></label>
+      <label class="opt switch"><span>Sidekick flight assist <span class="hint">Tails lifts you when he follows</span></span><input type="checkbox" id="set-flightassist"></label>
+      <label class="opt switch"><span>Flight cancel <span class="hint">Down + Jump while Tails flies drops him out of flight</span></span><input type="checkbox" id="set-flightcancel"></label>
+      <label class="opt switch"><span>Loose camera <span class="hint">screen moves less up and down</span></span><input type="checkbox" id="set-loose"></label>
       <label class="opt switch only-touch">Vibrate on press<input type="checkbox" id="set-haptics"></label>
-      <label class="opt switch only-touch">Classic menus <span class="hint">reloads</span><input type="checkbox" id="set-classic"></label>
+      <label class="opt switch only-touch"><span>Classic menus <span class="hint">reloads</span></span><input type="checkbox" id="set-classic"></label>
     </div>
 
     <div class="group"><h2>Game data</h2>

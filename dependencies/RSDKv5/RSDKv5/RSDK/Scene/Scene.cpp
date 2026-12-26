@@ -118,6 +118,7 @@ void RSDK::SM_SetBossZoom(int32 allow)
     smBossZoomAllowed = allow ? 1 : 0;
     smBossPending     = 1;
 }
+int32 RSDK::SM_BossZoomAllowed() { return smBossZoomAllowed; }
 int32 RSDK::SM_BossZoomHeld()
 {
 #if SM_TEST_AIDS

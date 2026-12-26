@@ -30,6 +30,7 @@ It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the R
 
 - Plays in the browser. Game data and saves are kept in the browser's own storage (IndexedDB) once you have picked your `Data.rsdk`.
 - 4:3 or 16:9, plus the same three zoom levels.
+- Settings, kept between visits and applied right away: zoom out in boss fights (off by default: the view goes back to the original size for a boss), music, effects and jump volume, sidekick flight assist (on by default), flight cancel (off by default: Down + Jump drops a flying Tails).
 - Desktop keys: arrows to move, `A` `S` `D` and `Q` `W` `E` for the game buttons (A B C, X Y Z; `W` = Y = swap), `Enter` for start, and these extras:
   - `Tab` or `F` (hold): fast-forward
   - `Z`: cycle zoom
@@ -109,6 +110,7 @@ An app that still sends bank 0-2 behaves exactly as before; a build from before 
 
 Settings that are not part of a start go through `Settings.ini` and the engine's live setters:
 - `[Audio] jumpVolume` (percent, 0-100, default 100) scales the player's jump sound only (the sound `Global/Jump.wav`); other sounds are unchanged. Live setters: `RSDK.nativeSetJumpVolume(int)` on Android, `_web_set_jump_volume(int)` in the web build. Global volumes (percent 0-100, live, `[Audio] streamVolume` / `sfxVolume` at start-up): `nativeSetMusicVolume` / `nativeSetSfxVolume`, `_web_set_music_volume` / `_web_set_sfx_volume`; the jump volume is applied on top of the sound effect volume (the web settings panel has a select for 100 / 50 / 20 %).
+- Web build only: `_web_set_boss_zoom(int)` (0: the level shows at 240 lines for a boss, whatever the zoom; the engine's default is 1, the page sends 0 unless the player allows it), `_web_boss_zoom_held()`, and `_web_get_option(int)`, which reads back what the engine plays with: 0 music volume, 1 effects volume, 2 jump volume (percent), 3 zoom allowed in boss fights, 4 no sidekick flight assist (-1 not set), 5 flight cancel.
 
 The embedding app provides the activity (a `GameActivity` with the methods `RSDK.java` has for the engine: `getFD`,
 `writeLog`, the loading icon, `setPixSize`, the `fs*` file walk) and decides where the game folder is.
