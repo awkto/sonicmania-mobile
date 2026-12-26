@@ -209,6 +209,19 @@ void EggPrison_StageLoad(void)
     EggPrison->sfxSpring  = RSDK.GetSfx("Global/Spring.wav");
 }
 
+// sonicmania-mobile: the height a flying capsule comes down to. It is measured from the top of the screen, which is higher up when the view is zoomed
+// out (more lines): above the highest jump. So take the top the normal view would have here: the camera rests on the bottom of an arena, or
+// has the player in the middle.
+static int32 EggPrison_GetHoverTop(void)
+{
+    int32 extra = ScreenInfo->size.y - SCREEN_YSIZE;
+    if (extra <= 0)
+        return ScreenInfo->position.y;
+
+    bool32 atBottom = ScreenInfo->position.y + ScreenInfo->size.y >= Zone->cameraBoundsB[0] - 16;
+    return ScreenInfo->position.y + (atBottom ? extra : extra / 2);
+}
+
 void EggPrison_HandleMovement(void)
 {
     RSDK_THIS(EggPrison);
@@ -223,7 +236,7 @@ void EggPrison_HandleMovement(void)
     }
 
     if (!hitFloor) {
-        if (self->originY < (ScreenInfo->position.y + 64) << 16)
+        if (self->originY < (EggPrison_GetHoverTop() + 64) << 16)
             self->originY += self->velocity.y;
     }
 
