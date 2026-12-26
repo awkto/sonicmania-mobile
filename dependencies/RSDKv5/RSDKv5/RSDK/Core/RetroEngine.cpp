@@ -1292,6 +1292,9 @@ void RSDK::LoadGameConfig()
 #endif
 
         sceneInfo.listPos = sceneInfo.listCategory[sceneInfo.activeCategory].sceneOffsetStart + startScene;
+#if SM_TEST_AIDS
+        SM_TestStart();
+#endif
     }
 }
 

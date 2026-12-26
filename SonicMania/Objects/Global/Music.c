@@ -104,9 +104,10 @@ void Music_SetMusicTrack(const char *path, uint8 track, uint32 loopPoint)
     Music->trackLoops[track]         = loopPoint;
 }
 
-// sonicmania-mobile: the boss fight is told from the music. A boss track starts it (the miniboss, Heavy and Eggman themes); a jingle that
+// sonicmania-mobile: tells the engine when boss music runs. A boss track starts it (the miniboss, Heavy and Eggman themes); a jingle that
 // plays over the fight (invincibility, sneakers, super, drowning, 1up) leaves it as it is; any other track, or a fade out, ends it.
-// The engine holds the zoom at 1x while it runs and the zoom setting does not allow zoom there (SM_ReportBoss).
+// The engine finds the bosses of a level itself and holds the zoom at 1x from before the fight until the level is gone (Scene.cpp, the boss
+// latch); the music is its fallback for a boss it does not know, and can only start the hold.
 void Music_ReportBoss(uint8 trackID)
 {
     switch (trackID & 0xF) {
@@ -660,7 +661,7 @@ void Music_TransitionTrack(uint8 trackID, float fadeSpeed)
 void Music_FadeOut(float fadeSpeed)
 {
     if (Music->activeTrack != TRACK_DROWNING) {
-        RSDK.SetVideoSetting(SM_VIDEOSETTING_BOSS, false); // sonicmania-mobile: the fight is over
+        RSDK.SetVideoSetting(SM_VIDEOSETTING_BOSS, false); // sonicmania-mobile
         EntityMusic *music = RSDK_GET_ENTITY(SLOT_MUSIC, Music);
         RSDK.ResetEntity(music, Music->classID, NULL);
         music->state     = Music_State_StopOnFade;

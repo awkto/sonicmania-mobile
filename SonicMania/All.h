@@ -1582,6 +1582,7 @@ typedef struct EntityZone EntityZone;
 #include "Global/Player.h"
 #include "Helpers/PlayerHelpers.h"
 #include "Helpers/PlayerProbe.h"
+#include "Helpers/TestAids.h"
 #include "MMZ/PohBee.h"
 #include "HCZ/Pointdexter.h"
 #include "SPZ/PopcornKernel.h"
