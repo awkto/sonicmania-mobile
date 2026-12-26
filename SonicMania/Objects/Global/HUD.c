@@ -86,6 +86,9 @@ void HUD_Draw(void)
     Vector2 drawPos;
     Vector2 scorePos, timePos, ringPos, lifePos;
 
+    if (globals->gameMode != MODE_COMPETITION)
+        self->lifePos.y = TO_FIXED(ScreenInfo->size.y - 12); // sonicmania-mobile: the zoom changes the height mid-level
+
     scorePos.x = self->scorePos.x;
     scorePos.y = self->scorePos.y;
     timePos.x  = self->timePos.x;

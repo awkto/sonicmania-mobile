@@ -24,6 +24,8 @@ set(RETRO_TARGET "RetroEngine" CACHE STRING "The engine's CMake target name.")
 set(RETRO_DEP_PREFIX "lib" CACHE STRING "Prefix of the ogg / theora targets built from source.")
 set(RETRO_EXTRA_SOURCES "" CACHE STRING "More sources built into the engine (an embedding app's bridge).")
 set(RETRO_ANDROID_JNI_CLASS "org.rems.rsdkv5.RSDK" CACHE STRING "Android: the Java class of the engine's JNI functions.")
+option(SM_TEST_AIDS "sonicmania-mobile: test aids for the boss zoom latch (warp to a boss, beat it, dump the bosses of every stage), driven by environment variables. Never on in a release." OFF)
+
 option(RETRO_ANDROID_FINISH_ON_EXIT "Android: finish the activity when the engine's loop ends." OFF)
 
 set(RETRO_NAME "RSDKv5")
@@ -180,6 +182,7 @@ target_compile_definitions(${RETRO_TARGET} PRIVATE
     
     RSDK_AUTOBUILD=$<BOOL:${RETRO_DISABLE_PLUS}>
     RETRO_DISABLE_LOG=$<BOOL:${RETRO_DISABLE_LOG}>
+    SM_TEST_AIDS=$<BOOL:${SM_TEST_AIDS}>
     
     RETRO_DEV_EXTRA="${RETRO_SUBSYSTEM} - ${DECOMP_VERSION}"
 )
@@ -199,6 +202,7 @@ if(WITH_RSDK)
         RETRO_MOD_LOADER_VER=${RETRO_MOD_LOADER_VER}
     
         GAME_INCLUDE_EDITOR=$<BOOL:${GAME_INCLUDE_EDITOR}>
+        SM_TEST_AIDS=$<BOOL:${SM_TEST_AIDS}>
 
         MANIA_PREPLUS=$<BOOL:${MANIA_PREPLUS}>
         MANIA_FIRST_RELEASE=$<BOOL:${MANIA_FIRST_RELEASE}>

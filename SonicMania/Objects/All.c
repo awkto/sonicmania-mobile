@@ -246,6 +246,7 @@
 #include "Helpers/PlayerProbe.c"
 #include "Helpers/ReplayDB.c"
 #include "Helpers/TimeAttackData.c"
+#include "Helpers/TestAids.c"
 #include "LRZ/BuckwildBall.c"
 #include "LRZ/DashLift.c"
 #include "LRZ/Drillerdroid.c"

@@ -318,6 +318,7 @@ void RSDK::InitObjects()
     sceneInfo.entitySlot = 0;
     sceneInfo.createSlot = ENTITY_COUNT - 0x100;
     cameraCount          = 0;
+    SM_FindBosses(); // sonicmania-mobile: the boss zoom (Scene.cpp)
 
     for (int32 o = 0; o < sceneInfo.classCount; ++o) {
 #if RETRO_USE_MOD_LOADER
@@ -332,6 +333,7 @@ void RSDK::InitObjects()
     RunModCallbacks(MODCB_ONSTAGELOAD, NULL);
 #endif
 
+    SM_CheckBosses(true); // sonicmania-mobile: the player may start (or come back at a checkpoint) next to a boss
     for (int32 e = 0; e < ENTITY_COUNT; ++e) {
         sceneInfo.entitySlot = e;
         sceneInfo.entity     = &objectEntityList[e];
@@ -339,7 +341,9 @@ void RSDK::InitObjects()
         if (sceneInfo.entity->classID) {
             if (objectClassList[stageObjectIDs[sceneInfo.entity->classID]].create) {
                 sceneInfo.entity->interaction = true;
+                SM_BossCreate(sceneInfo.entity->classID, true); // sonicmania-mobile
                 objectClassList[stageObjectIDs[sceneInfo.entity->classID]].create(NULL);
+                SM_BossCreate(0, false);
             }
         }
     }
@@ -351,6 +355,7 @@ void RSDK::InitObjects()
 }
 void RSDK::ProcessObjects()
 {
+    SM_CheckBosses(false); // sonicmania-mobile: near a boss the view goes back to 240 lines before the boss runs
     for (int32 i = 0; i < DRAWGROUP_COUNT; ++i) drawGroups[i].entityCount = 0;
 
     for (int32 o = 0; o < sceneInfo.classCount; ++o) {
