@@ -121,6 +121,9 @@ void SaveGame_Serialize(void);
 // Funcs
 SaveRAM *SaveGame_GetSaveRAM(void);
 void SaveGame_PublishEmeralds(void); // sonicmania-mobile
+#ifdef __EMSCRIPTEN__
+void SaveGame_WebHost(void);
+#endif
 #if MANIA_USE_PLUS
 int32 *SaveGame_GetDataPtr(int32 slot, bool32 encore);
 #else

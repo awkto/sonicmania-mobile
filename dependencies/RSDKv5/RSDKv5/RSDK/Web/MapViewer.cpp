@@ -552,4 +552,88 @@ EMSCRIPTEN_KEEPALIVE void web_map_return(int32 category, int32 pos)
 }
 
 } // extern "C"
+
+#ifdef __EMSCRIPTEN__
+// An embedding page with menus of its own (Sonic Classics on the desktop) starts the game with DirectStart.bin and calls
+// web_host_start() first: Start never opens the game's own pause menu, and when the game goes to its title or menus the
+// loop is parked before that scene loads (web_host_state "ended"). Nothing here runs without web_host_start().
+static bool32 webHost     = false;
+static bool32 webHostSeen = false; // a stage has been loaded
+static int32 webHostEnd   = 0;     // 1..8 frames for the last saves, then parked
+static int32 webHostValues[8];     // SetVideoSetting(0x5C10 + n): 0 lives, 1 rings, 2 score, 3 character (ID_*), 4 can turn Super
+static bool32 webHostRestart = false;
+
+void WebHost_Report(int32 id, int32 value) { webHostValues[id & 7] = value; }
+// read by the game once a frame (GetVideoSetting 0x5C20)
+int32 WebHost_TakeRestart()
+{
+    bool32 restart = webHostRestart;
+    webHostRestart = false;
+    return restart;
+}
+// the main loop, after the storage ran and before the engine: true = no game frame
+bool32 WebHost_Ended()
+{
+    if (!webHost)
+        return false;
+    if (webHostEnd) {
+        if (webHostEnd < 8 && ++webHostEnd == 8)
+            web_map_pause(true);
+        return true;
+    }
+    if (!sceneInfo.listData || (sceneInfo.state & 3) != ENGINESTATE_LOAD || sceneInfo.activeCategory >= sceneInfo.categoryCount)
+        return false;
+    if (SM_InPlay()) {
+        webHostSeen = true;
+        return false;
+    }
+    const char *folder = sceneInfo.listData[sceneInfo.listPos].folder;
+    if (strcmp(folder, "Menu") && strcmp(folder, "Title") && (!webHostSeen || strcmp(folder, "Logos")))
+        return false;
+    webHostEnd = 1;
+    return true;
+}
+
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void web_host_start()
+{
+    webHost = true;
+    SM_SetHostPause(true);
+}
+EMSCRIPTEN_KEEPALIVE void web_skip() { SM_Skip(); }
+EMSCRIPTEN_KEEPALIVE void web_restart_level() { webHostRestart = true; }
+// saves the game asked for but the storage has not written yet (they are written at the start of a frame): write them now
+EMSCRIPTEN_KEEPALIVE void web_flush_saves()
+{
+    if (SKU::userStorage)
+        for (int32 i = 0; i < 4; ++i) ((SKU::DummyUserStorage *)SKU::userStorage)->ProcessFileLoadTime();
+}
+EMSCRIPTEN_KEEPALIVE const char *web_host_state()
+{
+    static char json[0x300];
+    const char *category = "", *name = "", *folder = "", *id = "";
+    int32 pos = -1;
+    if (sceneInfo.listData && sceneInfo.activeCategory < sceneInfo.categoryCount) {
+        SceneListInfo *cat = &sceneInfo.listCategory[sceneInfo.activeCategory];
+        category           = cat->name;
+        name               = sceneInfo.listData[sceneInfo.listPos].name;
+        folder             = sceneInfo.listData[sceneInfo.listPos].folder;
+        id                 = sceneInfo.listData[sceneInfo.listPos].id;
+        pos                = sceneInfo.listPos - cat->sceneOffsetStart;
+    }
+    EntityBase *lead = &objectEntityList[0], *buddy = &objectEntityList[1];
+    bool32 play = SM_InPlay();
+    // a second player is in the stage and the clock runs: the game would take a swap
+    bool32 second = play && sceneInfo.timeEnabled && lead->classID && buddy->classID == lead->classID && buddy->visible;
+    snprintf(json, sizeof(json),
+             "{\"category\":\"%s\",\"name\":\"%s\",\"folder\":\"%s\",\"id\":\"%s\",\"pos\":%d,\"frame\":%d,\"level\":%d,\"play\":%d,\"clock\":%d,"
+             "\"buddy\":%d,\"swap\":%d,\"skip\":%d,\"bossHeld\":%d,\"emeralds\":%d,\"lives\":%d,\"rings\":%d,\"score\":%d,\"player\":%d,"
+             "\"canSuper\":%d,\"width\":%d,\"height\":%d,\"paused\":%d,\"ended\":%d}",
+             category, name, folder, id, pos, webMapFrame, smInLevel, play, sceneInfo.timeEnabled, second, smSwapStyle, SM_SkipKind(), SM_BossZoomHeld(),
+             smEmeralds, webHostValues[0], webHostValues[1], webHostValues[2], webHostValues[3], webHostValues[4], screens[0].size.x, screens[0].size.y,
+             webMapPaused, webHostEnd < 8 ? 0 : webHostSeen ? 1 : 2);
+    return json;
+}
+} // extern "C"
+#endif
 #endif

@@ -411,9 +411,17 @@ void RSDK::SetScreenSize(uint8 screenID, uint16 width, uint16 height)
     }
 }
 
+#ifdef __EMSCRIPTEN__
+void WebHost_Report(int32 id, int32 value); // Web/MapViewer.cpp
+int32 WebHost_TakeRestart();
+#endif
+
 int32 RSDK::GetVideoSetting(int32 id)
 {
     switch (id) {
+#ifdef __EMSCRIPTEN__
+        case 0x5C20: return WebHost_TakeRestart(); // sonicmania-mobile: the page asks for the level from its start
+#endif
         case 0x5C01: return smLooseCamera; // sonicmania-mobile: loose vertical camera
         case 0x5C07: return smFlightCancel; // sonicmania-mobile: Down + Jump ends Tails' flight
         case 0x5C03: return smNoFlightAssist; // sonicmania-mobile: sidekick flight assist off (-1 = not set)
@@ -454,6 +462,9 @@ void RSDK::SetVideoSetting(int32 id, int32 value)
 {
     bool32 boolVal = value;
     switch (id) {
+#ifdef __EMSCRIPTEN__
+        case 0x5C10: case 0x5C11: case 0x5C12: case 0x5C13: case 0x5C14: WebHost_Report(id - 0x5C10, value); return; // sonicmania-mobile
+#endif
         case 0x5C04: smEmeralds = value; return; // sonicmania-mobile: the game's collected chaos emeralds
         case 0x5C07: smFlightCancel = value ? 1 : 0; return; // sonicmania-mobile: flight cancel
         case 0x5C08: smSwapStyle = value; return; // sonicmania-mobile: the swap style the running game plays under (SwapStyles)

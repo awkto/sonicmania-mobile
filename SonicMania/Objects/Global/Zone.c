@@ -78,6 +78,9 @@ void Zone_LateUpdate(void)
 void Zone_StaticUpdate(void)
 {
     SaveGame_PublishEmeralds(); // sonicmania-mobile: the app reads the collected emeralds
+#ifdef __EMSCRIPTEN__
+    SaveGame_WebHost();
+#endif
 #if SM_TEST_AIDS
     TestAids_Tick();
 #endif

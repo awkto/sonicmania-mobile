@@ -4,8 +4,9 @@
 //  - FG tile layers in 256px chunks, with box-filtered mip levels when zoomed out (LRU cached)
 //  - a dimmed backdrop drawn by the engine's own parallax/layer code for the current view
 //  - objects drawn by their own Draw callbacks ("stamps"), grouped and toggleable
-// Everything comes from the user's own Data.rsdk stored in this browser (IDBFS); nothing is fetched
-// from the server except the engine.
+// Everything comes from the user's own Data.rsdk stored in this browser by the game page (boot.js: in
+// pieces in the database "mania-data"; earlier versions kept it in IDBFS); nothing is fetched from the
+// server except the engine.
 'use strict';
 
 const BUILD = '__BUILD__';
@@ -45,6 +46,35 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const syncfs = (pop) => new Promise((res, rej) => MFS.syncfs(pop, (e) => (e ? rej(e) : res())));
 const cstr = (p) => Module.UTF8ToString(p);
 
+// the pieces boot.js stored (saveDataChunks there), as one buffer; null = none, or a half-written set
+function loadStoredData() {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('mania-data', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('chunks'); // as boot.js makes it
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, done = (v) => { db.close(); resolve(v); };
+      const tx = db.transaction('chunks', 'readonly'), st = tx.objectStore('chunks');
+      tx.onerror = () => { db.close(); reject(tx.error); };
+      st.get('meta').onsuccess = (e) => {
+        const meta = e.target.result;
+        if (!meta) return done(null);
+        const out = new Uint8Array(meta.size);
+        let left = meta.n, at = 0;
+        for (let i = 0; i < meta.n; i++) {
+          st.get(i).onsuccess = (ev) => { // in order: requests of one transaction are answered in turn
+            const part = ev.target.result;
+            if (!part) return done(null);
+            out.set(part, at);
+            at += part.length;
+            if (--left === 0) done(at === meta.size ? out : null);
+          };
+        }
+      };
+    };
+  });
+}
+
 async function boot() {
   status('Loading engine…');
   const gj = await fetch(`object-groups.json?v=${BUILD}`).then((r) => r.json()).catch(() => ({}));
@@ -55,6 +85,13 @@ async function boot() {
   MFS.mount(Module.IDBFS, {}, '/game');
   status('Opening local game data…');
   await syncfs(true);
+  const stored = await loadStoredData().catch((e) => { console.warn('game data store', e); return null; });
+  if (stored) {
+    try { MFS.unlink('/game/Data.rsdk'); } catch {}
+    const f = MFS.open('/game/Data.rsdk', 'w');
+    MFS.write(f, stored, 0, stored.length, 0, true); // MEMFS takes the buffer: no second 200 MB copy
+    MFS.close(f);
+  }
   try { MFS.stat('/game/Data.rsdk'); } catch { $('gate').style.display = 'flex'; status('No Data.rsdk stored in this browser.'); return; }
   MFS.chdir('/game');
   Module.callMain([]);
