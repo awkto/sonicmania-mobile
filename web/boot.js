@@ -429,6 +429,7 @@ function applyOptions() {
 // ---- settings panel -------------------------------------------------------------------------
 function openSettings() {
   if (controls) controls.release();
+  keepVolumes(); // before an option is applied again
   $('set-layout').value = layoutMode;
   $('set-ratio').value = ratio;
   $('set-zoom').value = String(zoom);
