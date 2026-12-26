@@ -112,7 +112,7 @@ class TouchControls {
     if (Math.hypot(x - this.gearX, y - this.gearY) < this.gearR * 1.6) return { ctrl: 'none', mask: GEAR };
     if (Math.hypot(x - this.ffX, y - this.ffY) < this.ffR * 1.6) return { ctrl: 'none', mask: FF };
     if (Math.hypot(x - this.mapX, y - this.mapY) < this.mapR * 1.6) return { ctrl: 'none', mask: MAPB };
-    if (this.onZoom && Math.hypot(x - this.zoomX, y - this.zoomY) < this.zoomR * 1.6) return { ctrl: 'none', mask: ZOOMB };
+    if (this.onZoom && !this.zoomLocked && Math.hypot(x - this.zoomX, y - this.zoomY) < this.zoomR * 1.6) return { ctrl: 'none', mask: ZOOMB };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
     if (this.selectRect && this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
@@ -235,7 +235,7 @@ class TouchControls {
     g.restore();
 
     // zoom: magnifier with a minus; the level (0-2) as dots under it
-    if (this.onZoom) {
+    if (this.onZoom && !this.zoomLocked) { // (hidden while a boss holds the zoom)
       const zl = this.zoomLevel || 0, zx = this.zoomX, zy = this.zoomY, zr = this.zoomR;
       g.fillStyle = this.col(m & ZOOMB || zl ? lit : base, 1);
       g.beginPath(); g.arc(zx, zy, zr, 0, Math.PI * 2); g.fill();

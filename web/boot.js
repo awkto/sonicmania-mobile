@@ -35,6 +35,7 @@ const status = (t, ok) => { $('status').textContent = t; $('status').classList.t
 const show = (id, on) => { $(id).hidden = !on; };
 
 let controls = null;
+const bossHeld = () => !!(started && Module._web_boss_zoom_held && Module._web_boss_zoom_held());
 const setSpeed = (sp) => { if (window.Module && Module._web_set_game_speed) Module._web_set_game_speed(sp); };
 if (isTouch) {
   fetch(`layout.json?v=${BUILD}`).then((r) => r.json()).then((layout) => {
@@ -49,7 +50,8 @@ if (isTouch) {
     controls.onMap = () => { if (window.LiveMap && !LiveMap.busy) (LiveMap.open ? LiveMap.hide() : LiveMap.show()); };
     setInterval(() => { // map button only lit in real levels
       const on = !!(started && Module._web_map_available && Module._web_map_available());
-      if (on !== controls.mapEnabled) { controls.mapEnabled = on; controls.draw(); }
+      const locked = bossHeld(); // a boss holds the zoom at the default: no zoom button
+      if (on !== controls.mapEnabled || locked !== controls.zoomLocked) { controls.mapEnabled = on; controls.zoomLocked = locked; controls.draw(); }
     }, 400);
   }).catch((e) => console.error('layout.json', e));
   addEventListener('blur', () => controls && controls.release());
@@ -85,7 +87,7 @@ if (isTouch) {
     e.preventDefault();
     e.stopPropagation();
     if (c === 'KeyF' || c === 'Tab') ffSet(true);
-    else if (!e.repeat && c === 'KeyZ') setZoom((zoom + 1) % 3);
+    else if (!e.repeat && c === 'KeyZ') bossHeld() ? toast('No zoom out in boss fights (see Settings)') : setZoom((zoom + 1) % 3);
     else if (!e.repeat && c === 'KeyV') setRatio(wide ? '43' : '169');
   }, true);
   addEventListener('keyup', (e) => {
@@ -123,6 +125,7 @@ function syncfs(populate) {
 }
 async function persist() {
   if (syncing) return;
+  keepVolumes();
   syncing = true;
   try { await syncfs(false); } catch (e) { console.warn('syncfs', e); } finally { syncing = false; }
 }
@@ -390,9 +393,38 @@ $('play').addEventListener('click', async () => {
   if (portrait && store.get('classicMenus', '0') !== '1') startMenuMode();
   $('canvas').focus();
   Module.callMain([]);
-  if (Module._web_set_loose_camera) Module._web_set_loose_camera(store.get('loose', '0') === '1' ? 1 : 0);
-  if (Module._web_set_jump_volume) Module._web_set_jump_volume(parseInt(store.get('jumpVol', '100'), 10) || 100);
+  applyOptions();
 });
+
+// ---- options the engine takes live ----------------------------------------------------------
+// The volumes are percent and only stored once a slider has moved; until then the game's own level (Settings.ini) is kept.
+const VOLUMES = { musicVol: 0, sfxVol: 1 }; // web_get_option ids
+function volume(key) {
+  if (started && Module._web_get_option) return Module._web_get_option(VOLUMES[key]);
+  const own = store.get(key, null);
+  if (own !== null) return Number(own);
+  try { // set in the game's own options menu
+    const m = Module.FS.readFile('/game/Settings.ini', { encoding: 'utf8' }).match(key === 'musicVol' ? /^streamVolume=([\d.]+)/m : /^sfxVolume=([\d.]+)/m);
+    if (m) return Math.round(Number(m[1]) * 100);
+  } catch {}
+  return 100;
+}
+// the game's own options menu has volume sliders too: the last change counts
+function keepVolumes() {
+  if (!started || !Module._web_get_option) return;
+  for (const k of Object.keys(VOLUMES)) if (store.get(k, null) !== null) store.set(k, String(volume(k)));
+}
+function applyOptions() {
+  if (!started) return;
+  const on = (k, d) => (store.get(k, d) === '1' ? 1 : 0);
+  Module._web_set_loose_camera(on('loose', '0'));
+  Module._web_set_jump_volume(Number(store.get('jumpVol', '100')));
+  if (store.get('musicVol', null) !== null) Module._web_set_music_volume(Number(store.get('musicVol')));
+  if (store.get('sfxVol', null) !== null) Module._web_set_sfx_volume(Number(store.get('sfxVol')));
+  Module._web_set_boss_zoom(on('bossZoom', '0'));
+  Module._web_set_no_flight_assist(on('flightAssist', '1') ? 0 : 1);
+  Module._web_set_flight_cancel(on('flightCancel', '0'));
+}
 
 // ---- settings panel -------------------------------------------------------------------------
 function openSettings() {
@@ -405,6 +437,10 @@ function openSettings() {
   $('set-introbg').value = introBg();
   $('set-loose').checked = store.get('loose', '0') === '1';
   $('set-jumpvol').value = store.get('jumpVol', '100');
+  $('set-bosszoom').checked = store.get('bossZoom', '0') === '1';
+  $('set-flightassist').checked = store.get('flightAssist', '1') === '1';
+  $('set-flightcancel').checked = store.get('flightCancel', '0') === '1';
+  for (const k of Object.keys(VOLUMES)) { $('set-' + k.toLowerCase()).value = volume(k); showVolume(k); }
   $('set-plus').checked = store.get('plus', '1') === '1';
   $('set-record').textContent = window.Recorder && Recorder.recording ? 'Stop and save' : 'Start recording';
   $('set-ff').value = store.get('ffSpeed', '3');
@@ -426,14 +462,16 @@ $('set-record').addEventListener('click', () => {
   else if (started) { closeSettings(); Recorder.start(); }
 });
 $('set-plus').addEventListener('change', (e) => reloadWith('plus', e.target.checked ? '1' : '0')); // engine reads it at start-up
-$('set-loose').addEventListener('change', (e) => {
-  store.set('loose', e.target.checked ? '1' : '0');
-  if (started && Module._web_set_loose_camera) Module._web_set_loose_camera(e.target.checked ? 1 : 0);
-});
-$('set-jumpvol').addEventListener('change', (e) => {
-  store.set('jumpVol', e.target.value);
-  if (started && Module._web_set_jump_volume) Module._web_set_jump_volume(parseInt(e.target.value, 10));
-});
+for (const [id, key] of [['set-loose', 'loose'], ['set-bosszoom', 'bossZoom'], ['set-flightassist', 'flightAssist'], ['set-flightcancel', 'flightCancel']])
+  $(id).addEventListener('change', (e) => { store.set(key, e.target.checked ? '1' : '0'); applyOptions(); });
+$('set-jumpvol').addEventListener('change', (e) => { store.set('jumpVol', e.target.value); applyOptions(); });
+function showVolume(key) { const id = key.toLowerCase(); $('val-' + id).textContent = `${$('set-' + id).value}%`; }
+for (const key of Object.keys(VOLUMES))
+  $('set-' + key.toLowerCase()).addEventListener('input', (e) => {
+    store.set(key, e.target.value);
+    showVolume(key);
+    if (started) Module[key === 'musicVol' ? '_web_set_music_volume' : '_web_set_sfx_volume'](Number(e.target.value));
+  });
 $('set-ff').addEventListener('change', (e) => {
   store.set('ffSpeed', e.target.value);
   if (controls) { controls.ffSpeed = Number(e.target.value); controls.applySpeed(); controls.draw(); }
@@ -470,7 +508,7 @@ function setZoom(z) {
   saveView();
   if (started && Module._web_set_zoom) Module._web_set_zoom([240, 288, 352][zoom] || 240);
   if (controls) { controls.zoomLevel = zoom; controls.draw(); }
-  if (started) toast(['Zoom: default', 'Zoom 1', 'Zoom 2'][zoom]);
+  if (started) toast(['Zoom: default', 'Zoom 1', 'Zoom 2'][zoom] + (zoom && bossHeld() ? ', after the boss' : ''));
 }
 // ---- portrait touch menus ------------------------------------------------------------------
 // The menu scene runs full screen in portrait (touch taps drive it, no touch panel). The engine is told the
