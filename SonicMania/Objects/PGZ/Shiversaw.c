@@ -539,7 +539,9 @@ void Shiversaw_State_Entry(void)
                 Music_TransitionTrack(TRACK_MINIBOSS, 0.014);
                 self->state = Shiversaw_State_SetupBounds;
             }
-            else if (player->position.x < self->position.x - 0x380000) {
+            // sonicmania-mobile: was "player", the variable of the loop above. It stays NULL when no player can touch anything (interaction
+            // off, as when he dies), so that crashed with player 1 left of the boss
+            else if (player1->position.x < self->position.x - 0x380000) {
                 if (player1->position.y > self->position.y - 0x1000000) {
                     player1->stateInput = StateMachine_None;
                     player1->jumpPress  = false;
