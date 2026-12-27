@@ -18,6 +18,8 @@ ObjectLogoSetup *LogoSetup;
 //   SaveData.bin records 10-12, 3-7 are SaveDataEncore.bin)
 //   reserved[1] = setup word, the save's own SAVEGAME_SETUP_PACK form (lead, buddy, swap style) plus option bits 21-23
 //                 (bit 21 = no Tails flight). Applied to a new game and a no-save game; a continued save keeps its own setup.
+// Web build only, in the mode word: bits 16-23 = act + 1 with slot -1: that act of the zone, not saved (zone 12 = Egg Reverie);
+//   bit 24 = a new game starts in Green Hill 1, without the Angel Island intro (bit 25: Encore's partner is Ray, not Mighty).
 typedef struct {
     int32 magic;     // DIRECTSTART_MAGIC
     int32 version;   // 1 or 2
@@ -40,6 +42,51 @@ static void LogoSetup_DirectStart_Saved(bool32 success)
     directStartPending = false;
     RSDK.LoadScene();
 }
+
+#ifdef __EMSCRIPTEN__
+// a start in a level: a chosen act (not saved), or a new game without the intro. False: not asked for.
+static bool32 LogoSetup_DirectStart_Level(LogoSetup_DirectStartRequest *rq, SaveRAM *saveRAM, bool32 encore, bool32 encoreRules)
+{
+    int32 word = rq->version >= 2 ? rq->reserved[0] : 0;
+    int32 act  = ((word >> 16) & 0xFF) - 1;
+    int32 zone = rq->zone;
+    if (rq->slot >= 0 || act < 0 || zone < 0 || zone > ZONE_ERZ) {
+        if (!(word & (1 << 24)))
+            return false;
+        zone = ZONE_GHZ;
+        act  = ACT_1;
+    }
+
+    if (encoreRules) {
+        // as the capsule in the intro leaves it: Sonic and the partner
+        int32 partner          = word & (1 << 25) ? ID_RAY : ID_MIGHTY;
+        globals->playerID       = ID_SONIC | (partner << 8);
+        globals->stock          = ID_NONE;
+        globals->characterFlags = ID_SONIC | partner;
+        saveRAM->playerID       = globals->playerID;
+        saveRAM->stock          = globals->stock;
+        saveRAM->characterFlags = globals->characterFlags;
+    }
+    else if (encore) {
+        globals->stock          = ID_NONE;
+        globals->characterFlags = ID_NONE;
+    }
+    saveRAM->saveState         = SAVEGAME_INPROGRESS;
+    globals->enableIntro       = false;
+    globals->suppressTitlecard = false;
+    globals->suppressAutoMusic = false;
+
+    if (zone == ZONE_ERZ) {
+        RSDK.SetScene("Mania Mode", "Egg Reverie Zone");
+    }
+    else {
+        RSDK.SetScene(encore ? "Encore Mode" : "Mania Mode", "");
+        int32 character = GET_CHARACTER_ID(1) == ID_KNUCKLES ? CHAR_KNUX : CHAR_SONIC;
+        SceneInfo->listPos += encore ? TimeAttackData_GetEncoreListPos(zone, act, character) : TimeAttackData_GetManiaListPos(zone, act, character);
+    }
+    return true;
+}
+#endif
 
 static void LogoSetup_DirectStart_Go(bool32 success)
 {
@@ -160,6 +207,11 @@ static void LogoSetup_DirectStart_Go(bool32 success)
                      noSave ? "no-save" : "save", newGame ? "new" : "continue", globals->gameMode, encore ? (encoreRules ? "encore" : "mania-on-encore") : "mania",
                      globals->playerID, globals->swapStyle, globals->encoreLevels, globals->noSidekickFlight);
 
+#ifdef __EMSCRIPTEN__
+    if (newGame && LogoSetup_DirectStart_Level(rq, saveRAM, encore, encoreRules)) {
+    }
+    else
+#endif
     if (encore) {
         if (newGame) {
             // Encore levels: Angel Island Encore plays as the story has it (Sonic, then Mighty or Ray from the capsule); under

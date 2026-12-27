@@ -15,6 +15,9 @@ extern int32 webMapFrame;
 extern bool32 webMapPaused;
 extern volatile bool32 webMapPausedAck;
 #endif
+#ifdef __EMSCRIPTEN__
+bool32 WebHost_Ended();
+#endif
 
 using namespace RSDK;
 
@@ -184,6 +187,11 @@ int32 RSDK::RunRetroEngine(int32 argc, char *argv[])
 
 #if RETRO_REV02
             SKU::userCore->FrameInit();
+
+#ifdef __EMSCRIPTEN__
+            if (WebHost_Ended()) // sonicmania-mobile: back at the menus, which the embedding page has its own of
+                continue;
+#endif
 
             if (SKU::userCore->CheckEnginePause())
                 continue;

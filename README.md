@@ -112,6 +112,12 @@ Settings that are not part of a start go through `Settings.ini` and the engine's
 - `[Audio] jumpVolume` (percent, 0-100, default 100) scales the player's jump sound only (the sound `Global/Jump.wav`); other sounds are unchanged. Live setters: `RSDK.nativeSetJumpVolume(int)` on Android, `_web_set_jump_volume(int)` in the web build. Global volumes (percent 0-100, live, `[Audio] streamVolume` / `sfxVolume` at start-up): `nativeSetMusicVolume` / `nativeSetSfxVolume`, `_web_set_music_volume` / `_web_set_sfx_volume`; the jump volume is applied on top of the sound effect volume (the web settings panel has a select for 100 / 50 / 20 %).
 - Web build only: `_web_set_boss_zoom(int)` (0: the level shows at 240 lines for a boss, whatever the zoom; the engine's default is 1, the page sends 0 unless the player allows it), `_web_boss_zoom_held()`, and `_web_get_option(int)`, which reads back what the engine plays with: 0 music volume, 1 effects volume, 2 jump volume (percent), 3 zoom allowed in boss fights, 4 no sidekick flight assist (-1 not set), 5 flight cancel.
 
+**A page with menus of its own** (web build only; nothing changes without the call): call `_web_host_start()` before `callMain`. Start then never opens
+the game's pause menu, and when the game goes to its title or menus the engine parks before that scene loads.
+- `_web_host_state()`: JSON text with the scene, lives, rings, score, player (`ID_*` bit), emeralds, `buddy` and `swap` (a swap would work), `skip` (what `_web_skip()` would skip), `canSuper`, `paused`, and `ended` (1 back at the menus, 2 the start failed).
+- `_web_map_pause(int)` freezes the game and its sound, `_web_restart_level()` restarts the act, `_web_flush_saves()` writes saves still waiting.
+- More bits in the direct start's mode word: 16-23 = act + 1 with slot -1 (start in that act of the zone, not saved; zone 12 is Egg Reverie), 24 = a new game starts in Green Hill 1 without the intro, 25 = Encore's partner is Ray, not Mighty.
+
 The embedding app provides the activity (a `GameActivity` with the methods `RSDK.java` has for the engine: `getFD`,
 `writeLog`, the loading icon, `setPixSize`, the `fs*` file walk) and decides where the game folder is.
 

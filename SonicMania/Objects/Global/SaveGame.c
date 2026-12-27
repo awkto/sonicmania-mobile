@@ -26,6 +26,37 @@ void SaveGame_PublishEmeralds(void)
     RSDK.SetVideoSetting(0x5C04, emeralds & 0x7F);
 }
 
+#ifdef __EMSCRIPTEN__
+// sonicmania-mobile: for a page with menus of its own (web_host_state): what its HUD-less menus show, and "restart level"
+void SaveGame_WebHost(void)
+{
+    EntityPlayer *player = Player ? RSDK_GET_ENTITY(SLOT_PLAYER1, Player) : NULL;
+    if (player && player->classID == Player->classID) {
+        bool32 canSuper = player->superState < SUPERSTATE_SUPER && player->rings >= 50 && SaveGame->saveRAM && SaveGame_AllChaosEmeralds()
+                          && SceneInfo->timeEnabled;
+#if MANIA_USE_PLUS
+        if (canSuper && Player->canSuperCB)
+            canSuper = Player->canSuperCB(true);
+#endif
+        RSDK.SetVideoSetting(0x5C10, player->lives);
+        RSDK.SetVideoSetting(0x5C11, player->rings);
+        RSDK.SetVideoSetting(0x5C12, player->score);
+        RSDK.SetVideoSetting(0x5C13, player->characterID);
+        RSDK.SetVideoSetting(0x5C14, canSuper);
+    }
+
+    // as the pause menu's Restart: from the start of the act, not from the last star post
+    if (RSDK.GetVideoSetting(0x5C20) && isMainGameMode() && SceneInfo->timeEnabled) {
+        if (StarPost)
+            memset(StarPost->postIDs, 0, sizeof(StarPost->postIDs));
+        Music_Stop();
+        PauseMenu_StopSound();
+        globals->specialRingID = 0;
+        RSDK.LoadScene();
+    }
+}
+#endif
+
 void SaveGame_Draw(void) {}
 
 void SaveGame_Create(void *data) {}
