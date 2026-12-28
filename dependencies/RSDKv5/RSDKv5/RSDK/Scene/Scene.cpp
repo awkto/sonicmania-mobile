@@ -232,7 +232,7 @@ void RSDK::SM_CheckBosses(bool32 loading)
     }
 
     int32 latch = SM_LATCH_OFF, distX = 0, distY = 0;
-    SMBossAnchor *near = NULL;
+    SMBossAnchor *nearest = NULL; // not "near": a windows.h macro
     bool32 midRuns = false, midClose = false;
     for (int32 a = 0; a < smAnchorCount; ++a) {
         SMBossAnchor *anchor = &smAnchors[a];
@@ -263,7 +263,7 @@ void RSDK::SM_CheckBosses(bool32 loading)
         }
         if (inReach && (boss->mid ? SM_LATCH_MID : SM_LATCH_LEVEL) > latch) {
             latch = boss->mid ? SM_LATCH_MID : SM_LATCH_LEVEL;
-            near  = anchor;
+            nearest = anchor;
             distX = x;
             distY = y;
         }
@@ -271,7 +271,7 @@ void RSDK::SM_CheckBosses(bool32 loading)
 
     bool32 held = SM_BossZoomHeld();
     if (latch > smBossLatch)
-        SM_SetBossLatch(latch, smBossClasses[near->bossClass].name, distX, distY);
+        SM_SetBossLatch(latch, smBossClasses[nearest->bossClass].name, distX, distY);
     else if (smBossLatch == SM_LATCH_MID && !latch && !midRuns && !midClose && !smBossMusic)
         SM_SetBossLatch(SM_LATCH_OFF, "the mid-level boss is over and the player left", 0, 0);
 
