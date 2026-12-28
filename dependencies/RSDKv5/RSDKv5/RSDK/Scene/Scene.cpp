@@ -44,6 +44,18 @@ int32 RSDK::smLooseCamera = 0; // read by the game camera through GetVideoSettin
 void RSDK::SM_SetLooseCamera(int32 on) { smLooseCamera = on ? 1 : 0; }
 int32 RSDK::smNoFlightAssist = -1;
 int32 RSDK::smFlightCancel = 0;
+int32 RSDK::smPocket      = 0;
+int32 RSDK::smPocketHeld  = 0;
+static volatile int32 smPocketPending = 0; // the host pressed its pocket button
+static int32 smPocketPress            = 0; // the press, for this frame
+void RSDK::SM_SetPocket(int32 mode) { smPocket = mode < 0 || mode > 2 ? 0 : mode; }
+void RSDK::SM_UsePocket() { smPocketPending = 1; }
+int32 RSDK::SM_TakePocketPress()
+{
+    int32 press   = smPocketPress;
+    smPocketPress = 0;
+    return press;
+}
 int32 RSDK::smSwapStyle    = -1;
 int32 RSDK::smEmeralds       = 0;
 void RSDK::SM_SetNoFlightAssist(int32 on) { smNoFlightAssist = on ? 1 : 0; }
@@ -68,6 +80,7 @@ struct SMBossClass {
     const char *name;
     bool32 mid;  // the level goes on after it
     int32 minX;  // placed left of this it is no boss
+    int32 border; // not 0: only the parts that wake up within this border count, the others wake up earlier and just wait for those
     RETRO_HASH_MD5(hash);
 };
 struct SMBossAnchor {
@@ -82,7 +95,8 @@ static SMBossClass smBossClasses[] = {
     { "DDWrecker" },      { "DERobot" },                             // GHZ
     { "AmoebaDroid" },    { "CPZBoss" },                             // CPZ
     { "HeavyGunner" },    { "WeatherMobile" }, { "EggJanken" },      // SPZ
-    { "BigSqueeze" },     { "SpiderMobile" },                        // FBZ
+    { "BigSqueeze", false, 0, 0x80 }, { "SpiderMobile" },            // FBZ (the Big Squeeze and its walls wake up 2048 px away and wait for its
+                                                                     //      manager, 128 px; act 1's paths pass close by the arena before it)
     { "Shiversaw" },      { "HeavyShinobi" },                        // PSZ
     { "HotaruHiWatt" },   { "MetalSonic" },    { "MSFactory" },      // SSZ
     { "GigaMetal" },                                                 //
@@ -184,6 +198,9 @@ static bool32 SM_BossInReach(SMBossAnchor *anchor, int32 x, int32 y, int32 extra
     int32 reachY       = lines + SM_BOSS_MARGIN + extra;
     int32 borderX = 0x80, borderY = 0x80;
     if (entity->classID == anchor->classID) {
+        int32 border = smBossClasses[anchor->bossClass].border;
+        if (border && FROM_FIXED(entity->updateRange.x) > border)
+            return false;
         borderX = FROM_FIXED(entity->updateRange.x) > borderX ? FROM_FIXED(entity->updateRange.x) : borderX;
         borderY = FROM_FIXED(entity->updateRange.y) > borderY ? FROM_FIXED(entity->updateRange.y) : borderY;
     }
@@ -309,6 +326,9 @@ void RSDK::SM_Skip()
 }
 bool32 RSDK::SM_PollSkip()
 {
+    smPocketPress   = smPocketPending; // a press lives for one frame: it does not wait for the end of a cutscene
+    smPocketPending = 0;
+
     bool32 press  = smSkipPending && smSkipLive;
     smSkipPending = 0;
     smSkipLive    = smSkipReport;
@@ -459,6 +479,8 @@ void RSDK::SM_TestStart()
         SM_SetZoom(atoi(getenv("SMT_ZOOM")));
         SM_SetBossZoom(getenv("SMT_ALLOW") != NULL);
     }
+    if (getenv("SMT_POCKETMODE"))
+        SM_SetPocket(atoi(getenv("SMT_POCKETMODE")));
     if (getenv("SMT_SPEED"))
         engine.gameSpeed = atoi(getenv("SMT_SPEED"));
     const char *dump = getenv("SMT_DUMP");
@@ -528,6 +550,7 @@ void RSDK::LoadSceneFolder()
 {
     // the old level is gone (or it starts over: its bosses are looked for again before anything runs)
     SM_SetBossLatch(SM_LATCH_OFF, "the scene is left", 0, 0);
+    smPocketHeld = 0;
     smBossMusic   = false;
     smAnchorCount = 0;
     SM_ApplySceneZoom();

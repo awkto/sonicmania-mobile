@@ -7,6 +7,9 @@
 //   SMT_CHAR=n SMT_ENCORE=1  the character (1 Sonic, 2 Tails, 4 Knuckles ...), Encore mode
 //   SMT_TOGGLE=1          turns "zoom in boss fights" on and off again during the fight; SMT_NEXT=n steps in the next scene
 //   SMT_MAX=n             gives up after n steps
+//   SMT_POCKET=letters    the pocket (the mode is SMT_POCKETMODE): one letter every 60 steps: b w f l a box with the blue, bubble, fire,
+//                         lightning shield; u the host's pocket button; h hit; d die; U the pocket under water; I invincible; n the next
+//                         scene; . nothing. After each one the shield, the pocket and what the host is told go to the log ("SMP")
 // After the fight a small bot walks to the capsule and jumps on (or under) it. Steps, positions and sizes go to the log ("SMT").
 
 #include "Game.h"
@@ -277,8 +280,70 @@ static void TestAids_Exit(const char *why)
     LogHelpers_Print("SMT END %s", why);
     exit(0);
 }
+// a real box is put on the player and broken; the button goes the host's way (0x5C71)
+static void TestAids_Pocket(EntityPlayer *player)
+{
+    static int32 step = 0, at = 0, stage = -1;
+    static char last = '-';
+    const char *script = getenv("SMT_POCKET");
+    if (Zone->timer < 200 || player->state == Player_State_Death) // the title card; a new scene or a restart after a death
+        return;
+    if (stage != SceneInfo->listPos) {
+        stage = SceneInfo->listPos;
+        LogHelpers_Print("SMP scene %d zone %d: shield %d pocket %d", stage, Zone_GetZoneID(), player->shield, globals->pocketShield);
+    }
+    player->rings = MAX(player->rings, 20);
+    if (++step % 60 == 50) {
+        EntityShield *shield = RSDK_GET_ENTITY(Player->playerCount, Shield);
+        LogHelpers_Print("SMP %c shield %d pocket %d entity %d", last, player->shield, globals->pocketShield,
+                         shield->classID == Shield->classID ? shield->type : 0);
+        RSDK.SetVideoSetting(0x5C70, 100 + at);
+    }
+    if (step % 60)
+        return;
+    last = script[at];
+    if (!last) {
+        LogHelpers_Print("SMP END");
+        exit(0);
+    }
+    ++at;
+    const char *kinds = "bwfl", *kind = strchr(kinds, last);
+    if (kind) {
+        EntityItemBox *box = CREATE_ENTITY(ItemBox, INT_TO_VOID(ITEMBOX_BLUESHIELD + (kind - kinds)), player->position.x, player->position.y);
+        box->type          = ITEMBOX_BLUESHIELD + (int32)(kind - kinds);
+        ItemBox_Break(box, player);
+    }
+    switch (last) {
+        case 'u': RSDK.SetVideoSetting(0x5C71, 1); break;
+        case 'h':
+            player->blinkTimer = 0;
+            Player_Hurt(player, player);
+            break;
+        case 'd':
+            player->blinkTimer = 0;
+            player->deathType  = PLAYER_DEATH_DIE_USESFX;
+            break;
+        case 'U': // the game sets the flag every frame, so it only holds here
+            player->underwater = true;
+            LogHelpers_Print("SMP under water: %s", Player_UsePocket(player) ? "swapped" : "refused");
+            player->underwater = false;
+            break;
+        case 'I': player->invincibleTimer = 100; break;
+        case 'n':
+            ++SceneInfo->listPos;
+            RSDK.LoadScene();
+            break;
+        default: break;
+    }
+}
 void TestAids_Tick(void)
 {
+    if (getenv("SMT_POCKET")) {
+        EntityPlayer *lead = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
+        if (Player && lead->classID == Player->classID)
+            TestAids_Pocket(lead);
+        return;
+    }
     EntityPlayer *player = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
     if (!Player || player->classID != Player->classID || (!aidHasWarp && !getenv("SMT_WATCH")))
         return;

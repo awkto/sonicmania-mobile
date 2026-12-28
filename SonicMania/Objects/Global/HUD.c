@@ -197,6 +197,16 @@ void HUD_Draw(void)
             HUD_DrawNumbersBase10(&drawPos, player->rings, 0);
     }
 
+    // sonicmania-mobile: the shield in the pocket, under the rings, as it looks in its box
+    if (globals->pocketShield && Player_PocketOn() && ItemBox) {
+        Animator pocketAnimator;
+        memset(&pocketAnimator, 0, sizeof(pocketAnimator));
+        RSDK.SetSpriteAnimation(ItemBox->aniFrames, 2, &pocketAnimator, true, globals->pocketShield);
+        drawPos.x = ringPos.x + TO_FIXED(8);
+        drawPos.y = ringPos.y + TO_FIXED(27);
+        RSDK.DrawSprite(&pocketAnimator, &drawPos, true);
+    }
+
     if (RSDK_GET_ENTITY(SLOT_PLAYER1, Player)->classID == DebugMode->classID) {
         if (player->camera) {
             // Draw Camera YPos

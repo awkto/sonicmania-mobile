@@ -322,6 +322,7 @@ public class RSDK extends GameActivity {
             nativeSetZoom(Prefs.zoomLines(Prefs.zoom(this))); // zoom changed in settings -> apply now
             nativeSetLooseCamera(Prefs.looseCamera(this) ? 1 : 0);
             nativeSetJumpVolume(Prefs.jumpVolume(this));
+            nativeSetPocket(Prefs.pocket(this));
         } catch (UnsatisfiedLinkError e) {
             // engine library not loaded yet (first start); Settings.ini already has the zoom
         }
@@ -404,6 +405,9 @@ public class RSDK extends GameActivity {
     }
 
     public static native void nativeSetZoom(int lines);
+    public static native void nativeSetPocket(int mode); // the pocket for a second shield: 0 off, 1 same zone, 2 all zones
+    public static native int nativePocketHeld();         // the shield in it: 0 none, 1 blue, 2 bubble, 3 fire, 4 lightning
+    public static native void nativeUsePocket();
     public static native void nativeSetLooseCamera(int on);
     /** jump sound volume in percent (100 = the game's own), live */
     public static native void nativeSetJumpVolume(int percent);

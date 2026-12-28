@@ -48,6 +48,9 @@ public final class Prefs {
     public static int introBackdrop(Context c) { return get(c).getInt("introBackdrop", IntroBackdrop.SKY_AND_SEA); }
     public static boolean fullscreen(Context c) { return get(c).getBoolean("fullscreen", false); } // default off: status + navigation bars stay visible
     /** 0 = original 240 lines, 1 = 288, 2 = 352 (sees more of the level). */
+    /** The pocket for a second shield: 0 off, 1 kept through the acts of a zone, 2 kept in the next zones too. */
+    public static int pocket(Context c) { return get(c).getInt("pocketShield", 0); }
+
     public static int zoom(Context c) { return get(c).getInt("zoom", 0); }
     public static int zoomLines(int zoom) { return zoom == 1 ? 288 : zoom == 2 ? 352 : 240; }
 

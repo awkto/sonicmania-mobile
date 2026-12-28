@@ -308,6 +308,10 @@ JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent) { RSDK::
 JNIEXPORT jint JNICALL jnifuncN(nativeGetEmeralds, RSDK) { return RSDK::smEmeralds; }
 JNIEXPORT void JNICALL jnifunc(nativeSetNoFlightAssist, RSDK, jboolean on) { RSDK::SM_SetNoFlightAssist(on ? 1 : 0); }
 JNIEXPORT void JNICALL jnifunc(nativeSetFlightCancel, RSDK, jboolean on) { RSDK::SM_SetFlightCancel(on ? 1 : 0); }
+// the pocket for a second shield: 0 off, 1 same zone, 2 all zones; what is in it (0 nothing, 1 blue, 2 bubble, 3 fire, 4 lightning); its button
+JNIEXPORT void JNICALL jnifunc(nativeSetPocket, RSDK, jint mode) { RSDK::SM_SetPocket(mode); }
+JNIEXPORT jint JNICALL jnifuncN(nativePocketHeld, RSDK) { return RSDK::smPocketHeld; }
+JNIEXPORT void JNICALL jnifuncN(nativeUsePocket, RSDK) { RSDK::SM_UsePocket(); }
 JNIEXPORT void JNICALL jnifunc(nativeSetMusicVolume, RSDK, jint percent) { RSDK::SM_SetMusicVolume(percent); }
 JNIEXPORT void JNICALL jnifunc(nativeSetSfxVolume, RSDK, jint percent) { RSDK::SM_SetSfxVolume(percent); }
 // sonicmania-mobile: portrait touch menus (w = 0: off); the activity polls nativeMenuActive to switch its layout

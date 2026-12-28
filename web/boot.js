@@ -48,6 +48,11 @@ if (isTouch) {
     controls.zoomLevel = zoom;
     controls.onZoom = () => setZoom((zoom + 1) % 3);
     controls.onMap = () => { if (window.LiveMap && !LiveMap.busy) (LiveMap.open ? LiveMap.hide() : LiveMap.show()); };
+    controls.onPocket = () => { if (started) Module._web_use_pocket(); };
+    setInterval(() => { // the pocket button follows the game
+      const held = started && Module._web_pocket_held && Module._web_menu_active() === 0 ? Module._web_pocket_held() : 0;
+      if (held !== (controls.pocket || 0)) { controls.pocket = held; controls.draw(); }
+    }, 100);
     setInterval(() => { // map button only lit in real levels
       const on = !!(started && Module._web_map_available && Module._web_map_available());
       const locked = bossHeld(); // a boss holds the zoom at the default: no zoom button
@@ -424,6 +429,7 @@ function applyOptions() {
   Module._web_set_boss_zoom(on('bossZoom', '0'));
   Module._web_set_no_flight_assist(on('flightAssist', '1') ? 0 : 1);
   Module._web_set_flight_cancel(on('flightCancel', '0'));
+  Module._web_set_pocket(Number(store.get('pocket', '0')));
 }
 
 // ---- settings panel -------------------------------------------------------------------------
@@ -440,6 +446,7 @@ function openSettings() {
   $('set-jumpvol').value = store.get('jumpVol', '100');
   $('set-bosszoom').checked = store.get('bossZoom', '0') === '1';
   $('set-flightassist').checked = store.get('flightAssist', '1') === '1';
+  $('set-pocket').value = store.get('pocket', '0');
   $('set-flightcancel').checked = store.get('flightCancel', '0') === '1';
   for (const k of Object.keys(VOLUMES)) { $('set-' + k.toLowerCase()).value = volume(k); showVolume(k); }
   $('set-plus').checked = store.get('plus', '1') === '1';
@@ -465,6 +472,7 @@ $('set-record').addEventListener('click', () => {
 $('set-plus').addEventListener('change', (e) => reloadWith('plus', e.target.checked ? '1' : '0')); // engine reads it at start-up
 for (const [id, key] of [['set-loose', 'loose'], ['set-bosszoom', 'bossZoom'], ['set-flightassist', 'flightAssist'], ['set-flightcancel', 'flightCancel']])
   $(id).addEventListener('change', (e) => { store.set(key, e.target.checked ? '1' : '0'); applyOptions(); });
+$('set-pocket').addEventListener('change', (e) => { store.set('pocket', e.target.value); applyOptions(); });
 $('set-jumpvol').addEventListener('change', (e) => { store.set('jumpVol', e.target.value); applyOptions(); });
 function showVolume(key) { const id = key.toLowerCase(); $('val-' + id).textContent = `${$('set-' + id).value}%`; }
 for (const key of Object.keys(VOLUMES))

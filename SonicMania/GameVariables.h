@@ -271,6 +271,8 @@ typedef struct {
     int32 encoreLevels; // Encore scenes under Mania rules (gameMode stays MODE_MANIA)
     int32 swapPair;     // #38: the chosen lead | buddy << 8 of a Mania game with Encore swapping (restored each act)
     int32 noSidekickFlight; // #41: sidekick flight assist off: an AI sidekick Tails does not fly or carry, it drops in when it falls behind (per run, never saved)
+    int32 pocketShield; // the shield in the pocket (ShieldTypes), 0 = none; kept through deaths, never saved
+    int32 pocketZone;   // the zone it was last carried in (ZoneIDs + 1)
 } GlobalVariables;
 
 // sonicmania-mobile (#37): how the lead (P1) and the buddy (P2) swap
@@ -306,6 +308,8 @@ extern GlobalVariables *globals;
 // sonicmania-mobile: the swap style the running game plays under (SwapStyles, SetVideoSetting), told once a setup is applied; the engine
 // keeps it (smSwapStyle) for a host that shows a SWAP button only when a swap would work
 #define SM_VIDEOSETTING_SWAP (0x5C08)
+#define SM_VIDEOSETTING_POCKET     (0x5C09) // get: the pocket: 0 off, 1 kept through a zone, 2 kept in the next zones too
+#define SM_VIDEOSETTING_POCKETHELD (0x5C0A) // set: the shield in the pocket; get: the host's pocket button was pressed
 enum SMSkipKind { SM_SKIP_NONE, SM_SKIP_CUTSCENE, SM_SKIP_RESULTS, SM_SKIP_CREDITS };
 
 // used mainly for cutscenes

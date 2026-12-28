@@ -90,6 +90,15 @@ public class SettingsActivity extends AppCompatActivity {
         loose.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("looseCamera", on).apply());
         list.addView(loose);
 
+        note("Pocket shield (a second shield from a box puts the first in your pocket; the POCKET button or a pad's right bumper swaps them)");
+        RadioGroup pocket = new RadioGroup(this);
+        String[] pocketNames = { "Off (original)", "Kept through the acts of a zone", "Kept in the next zones too" };
+        for (int i = 0; i < 3; ++i)
+            pocket.addView(radio(pocketNames[i], 400 + i));
+        pocket.check(400 + Prefs.pocket(this));
+        pocket.setOnCheckedChangeListener((g, id) -> Prefs.get(this).edit().putInt("pocketShield", id - 400).apply());
+        list.addView(pocket);
+
         SwitchCompat plus = new SwitchCompat(this);
         plus.setText("Plus content (Encore Mode, Mighty and Ray; needs Sonic Mania Plus)");
         plus.setTextColor(Color.WHITE);

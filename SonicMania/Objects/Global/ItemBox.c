@@ -491,12 +491,14 @@ void ItemBox_GivePowerup(void)
         case ITEMBOX_RING: Player_GiveRings(player, 10, true); break;
 
         case ITEMBOX_BLUESHIELD:
+            Player_PocketShield(player, SHIELD_BLUE);
             player->shield = SHIELD_BLUE;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxBlueShield, false, 255);
             break;
 
         case ITEMBOX_BUBBLESHIELD:
+            Player_PocketShield(player, SHIELD_BUBBLE);
             player->shield = SHIELD_BUBBLE;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxBubbleShield, false, 255);
@@ -505,12 +507,14 @@ void ItemBox_GivePowerup(void)
             break;
 
         case ITEMBOX_FIRESHIELD:
+            Player_PocketShield(player, SHIELD_FIRE);
             player->shield = SHIELD_FIRE;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxFireShield, false, 255);
             break;
 
         case ITEMBOX_LIGHTNINGSHIELD:
+            Player_PocketShield(player, SHIELD_LIGHTNING);
             player->shield = SHIELD_LIGHTNING;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxLightningShield, false, 255);
