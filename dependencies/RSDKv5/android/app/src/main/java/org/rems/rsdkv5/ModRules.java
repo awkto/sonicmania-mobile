@@ -35,6 +35,11 @@ final class ModRules {
         }
     }
 
+    /** a file the game could use; readme files, pictures of the mod and so on are not */
+    static boolean gameFile(String name) {
+        return name.matches("(?i).*\\.(gif|bin|ogg|wav|ogv|act|so|dll)$");
+    }
+
     static String[] places(String name) throws IOException {
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".so") || lower.endsWith(".dll"))
@@ -44,16 +49,35 @@ final class ModRules {
         return DIRS;
     }
 
+    /** The engine gives up on the whole file for one line of free text in it, or a byte order mark. Such lines become comments. */
+    static void repair(File ini) throws IOException {
+        if(ini.length()>65536) return;
+        StringBuilder out=new StringBuilder(), in=new StringBuilder();
+        try(Reader r=new InputStreamReader(new FileInputStream(ini),"ISO-8859-1")) { // bytes stay as they are
+            char[] b=new char[4096];
+            for(int n;(n=r.read(b))>0;) in.append(b,0,n);
+        }
+        String text=in.toString();
+        if(text.startsWith("\u00ef\u00bb\u00bf")) text=text.substring(3);
+        for(String line:text.split("\r\n|\r|\n",-1)) {
+            String s=line.trim();
+            boolean fine=s.isEmpty() || s.startsWith(";") || s.startsWith("#") || s.startsWith("[") && s.endsWith("]") || s.indexOf('=')>0 && s.length()<=900;
+            out.append(fine?line:"; "+line.substring(0,Math.min(800,line.length()))).append('\n');
+        }
+        try(Writer w=new OutputStreamWriter(new FileOutputStream(ini),"ISO-8859-1")) { w.write(out.toString()); }
+    }
+
     static Map<String,String> read(File f) throws IOException {
         if (!f.isFile() || f.length()>65536) throw new IOException("Missing or oversized mod.ini.");
         Map<String,String> map = new LinkedHashMap<>();
         try(BufferedReader r=new BufferedReader(new InputStreamReader(new FileInputStream(f),"UTF-8"))) {
             for(String line;(line=r.readLine())!=null;) {
+                if(map.isEmpty() && line.startsWith("\ufeff")) line=line.substring(1);
                 line=line.trim();
                 if (line.isEmpty() || line.startsWith(";") || line.startsWith("#")) continue;
                 if (line.startsWith("[") && line.endsWith("]")) continue;
                 int i=line.indexOf('=');
-                if(i<=0 || line.length()>900 || line.indexOf(0)>=0) throw new IOException("Damaged mod.ini.");
+                if(i<=0 || line.length()>900) continue; // repair() turns it into a comment for the engine
                 map.put(line.substring(0,i).trim().toLowerCase(Locale.ROOT),line.substring(i+1).trim().replaceAll("^\"|\"$",""));
             }
         }

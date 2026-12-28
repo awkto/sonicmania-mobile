@@ -23,6 +23,7 @@ public class ModsActivity extends AppCompatActivity {
     private ActivityResultLauncher<String[]> files;
     private ActivityResultLauncher<Uri> folder;
     private final Map<File,ModStore.Mod> selected=new LinkedHashMap<>();
+    private final Map<File,String> names=new HashMap<>();
     private static final int WHITE=0xfff5f6ff, LIGHT=0xffbbc1d6, BLUE=0xff96d6ff, GOLD=0xffffce85;
 
     @Override protected void onCreate(Bundle state) {
@@ -31,6 +32,7 @@ public class ModsActivity extends AppCompatActivity {
         folder=registerForActivityResult(new OpenDocumentTree(),uri->{ if(uri!=null) scan(Collections.singletonList(uri),true); });
         recovery=new Recovery(this);
         store=recovery.store;
+        store.tidy();
         ScrollView scroll=new ScrollView(this);
         scroll.setBackgroundColor(0xff121218);
         list=column();
@@ -133,7 +135,8 @@ public class ModsActivity extends AppCompatActivity {
     }
     private void details(ModStore.Mod m) {
         StringBuilder s=new StringBuilder(m.details()+"\n");
-        for(String f:m.files) s.append("\n").append(f);
+        for(String f:m.files.subList(0,Math.min(200,m.files.size()))) s.append("\n").append(f);
+        if(m.files.size()>200) s.append("\n… and ").append(m.files.size()-200).append(" more");
         new AlertDialog.Builder(this).setTitle("Mod details").setMessage(s)
             .setPositiveButton("Done",null).setNeutralButton("Copy details",(d,w)->copy(m.details()))
             .setNegativeButton("Delete",(d,w)->new AlertDialog.Builder(this).setTitle("Delete "+m.name+"?")
@@ -182,6 +185,7 @@ public class ModsActivity extends AppCompatActivity {
                     .setNeutralButton("Copy details",(d,w)->copy(warnings.toString())).show();
                 return;
             }
+            recovery.stopGame();
             startActivity(new Intent(this,RSDK.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             finish();
         } catch(IOException e) { error(e); }
@@ -199,7 +203,7 @@ public class ModsActivity extends AppCompatActivity {
         list.addView(new ProgressBar(this));
         job=new ImportJob(this,mb->runOnUiThread(()->progress.setText("Reading files · "+mb+" MB")));
         button(row(list),"Cancel",()->job.cancelled=true);
-        selected.clear();
+        selected.clear(); names.clear();
         new Thread(()->{
             try { job.scan(inputs,tree); runOnUiThread(this::choose); }
             catch(Exception e) { runOnUiThread(()->{ discard(); error(e); }); }
@@ -239,10 +243,18 @@ public class ModsActivity extends AppCompatActivity {
                 next();
             }).show();
     }
+    private String added() {
+        StringBuilder s=new StringBuilder();
+        for(File f:selected.keySet()) s.append(s.length()==0?"Added: ":", ").append(names.get(f));
+        for(ModStore.Mod m:store.mods) if(names.containsValue(m.name) && !m.enabled)
+            s.append("\n").append(m.name).append(" is off. ").append(m.problem.isEmpty()?m.partial.isEmpty()?"":m.partial+" Turn it on to try the rest.":m.problem);
+        return s.toString();
+    }
     private void next() {
         while(!job.choices.isEmpty()) {
             File f=job.choices.remove(0);
             ModStore.Mod fresh=new ModStore.Mod(f,false);
+            names.put(f,fresh.name);
             for(ModStore.Mod old:store.mods) if(old.identity.equals(fresh.identity) && !selected.containsValue(old)) {
                 prompt("Already installed: "+old.name).setMessage("Replacing removes the old folder, including any saves in it.")
                     .setPositiveButton("Replace",(d,w)->{ selected.put(f,old); next(); })
@@ -251,7 +263,7 @@ public class ModsActivity extends AppCompatActivity {
             }
             selected.put(f,null);
         }
-        try { store.install(selected,job.stage); store.load(); discard(); render("Added "+selected.size()+". New mods start off."); }
+        try { store.install(selected,job.stage); store.load(); discard(); render(added()); }
         catch(IOException e) { discard(); error(e); }
     }
 }

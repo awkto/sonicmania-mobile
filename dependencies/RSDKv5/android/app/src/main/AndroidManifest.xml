@@ -38,7 +38,7 @@
         </activity>
 
         <activity android:name=".RSDK"
-            android:process=":game" android:excludeFromRecents="true"
+            android:process=":game"
             android:exported="false"
             android:icon="@mipmap/ic_launcher"
             android:alwaysRetainTaskState="true"

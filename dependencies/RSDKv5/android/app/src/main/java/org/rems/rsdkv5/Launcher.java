@@ -28,6 +28,11 @@ public class Launcher extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // the game is still running below this screen: back to it
+        if (!isTaskRoot() && Intent.ACTION_MAIN.equals(getIntent().getAction()) && new Recovery(this).running()) {
+            finish();
+            return;
+        }
         if (new ModStore(this).state("session").exists()) {
             startActivity(new Intent(this, ModsActivity.class));
             finish();
@@ -58,7 +63,7 @@ public class Launcher extends AppCompatActivity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText(Prefs.hasData(this) ? "Choose Mods to change the load order before starting." : "Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); then choose Play.");
+        info.setText(Prefs.hasData(this) ? "Add mods, turn them on or off, then play." : "Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); then choose Play.");
         info.setTextColor(Color.rgb(170, 170, 190));
         info.setTextSize(15);
         info.setGravity(Gravity.CENTER);

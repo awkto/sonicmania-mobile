@@ -48,7 +48,8 @@ public class RSDK extends GameActivity {
     private Recovery recovery;
     private final android.os.Handler watchdog=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable stuck=() -> {
-        if(isFinishing() || !hasWindowFocus()) return;
+        if(isFinishing()) return;
+        if(!hasWindowFocus()) { watchdog.postDelayed(this.stuck,5000); return; } // not on screen: look again later
         try {
             ModStore.write(recovery.store.state("hang"),"yes");
             startActivity(new Intent(this,Launcher.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
@@ -132,6 +133,11 @@ public class RSDK extends GameActivity {
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
         baseDir = Prefs.gameDir(this);
+        // an earlier run did not end by itself and the system opens the game directly (recent apps): look for a crash first
+        if (new ModStore(this).state("session").exists()) {
+            startActivity(new Intent(this, ModsActivity.class).setAction("play").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
         watchMods();
         if (!Prefs.hasData(this)) {
             // launched without data (e.g. from recents) -> go through the launcher

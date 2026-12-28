@@ -11,6 +11,10 @@ void RSDK::SKU::InputDeviceTouchPad::UpdateInput()
     this->prevButtonMask = this->buttonMask;
     this->buttonMask     = touchPadMask;
 
+    // The logos, the title and the intro video have no buttons on the screen: a tap is Start there (the game itself only takes buttons)
+    if (smMenuActive == 2 && touchInfo.count)
+        this->buttonMask |= TOUCHPAD_START;
+
     int32 changedButtons = ~this->prevButtonMask & (this->prevButtonMask ^ this->buttonMask);
 
     // A tap on the touch menus or the title (portrait touch shells only: smMenuActive) is not a button press,

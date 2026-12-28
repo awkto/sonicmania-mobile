@@ -29,8 +29,8 @@ final class ImportJob {
     }
     private void check(long bytes) throws IOException {
         if(cancelled) throw new IOException("Import cancelled.");
-        if(bytes<0 || bytes>(768L<<20)-total || count>12000) throw new IOException("Too large. Limit is 768 MB and 12,000 files.");
-        if(bytes+(32L<<20)>stage.getUsableSpace()) throw new IOException("Not enough free space.");
+        if(bytes<0 || bytes>(4096L<<20)-total || count>40000) throw new IOException("Too large. Limit is 4 GB and 40,000 files.");
+        if(bytes+(256L<<20)>stage.getUsableSpace()) throw new IOException("Not enough free space.");
     }
 
     // Called by the decoder for every entry, including entries in nested archives.
@@ -82,7 +82,7 @@ final class ImportJob {
         try(RandomAccessFile in=new RandomAccessFile(file,"r")) {
             if(in.length()>=4 && in.readInt()==0x504b0304) {
                 try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(file)) {
-                    if(zip.size()>12000) throw new IOException("Too many files.");
+                    if(zip.size()>40000) throw new IOException("Too many files.");
                 } catch(java.util.zip.ZipException e) {
                     String s=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
                     throw new IOException(s.contains("encrypt")?"Password-protected archive.":"Damaged ZIP or unsafe entry.");
@@ -90,6 +90,7 @@ final class ImportJob {
             }
         }
         unpack(file.getAbsolutePath());
+        file.delete(); // a copy: a big mod does not need the space twice
         find(dest,depth,file.getName().replaceFirst("\\.[^.]+$",""));
     }
     private static File child(File dir,String name) {
@@ -101,6 +102,7 @@ final class ImportJob {
         File ini=child(dir,"mod.ini");
         if(ini!=null) {
             if(!ini.getName().equals("mod.ini")) move(ini,new File(dir,"mod.ini"));
+            ModRules.repair(new File(dir,"mod.ini"));
             choices.add(dir);
             return;
         }
@@ -125,7 +127,7 @@ final class ImportJob {
                 if(!known) find(f,depth,f.getName());
             } else if(ModRules.kind(f).equals("archive")) expand(f,depth+1);
             else if(f.getName().matches("(?i).*\\.(zip|rar|7z|tar|tgz|xz|gz|bz2)$")) throw new IOException("Damaged archive.");
-            else if(!f.getName().matches("(?i).*(readme.*|\\.txt|\\.md|\\.nfo)$") || (depth<0 && f.getName().endsWith(".txt"))) loose.add(f);
+            else if(ModRules.gameFile(f.getName()) || (depth<0 && f.getName().endsWith(".txt"))) loose.add(f);
         }
     }
 
@@ -138,6 +140,8 @@ final class ImportJob {
                 copy(tree?DocumentFile.fromTreeUri(context,u):DocumentFile.fromSingleUri(context,u),input,0);
             }
             find(input,-1,"My mod");
+            // next to a mod in an archive or folder: a picture of it or the like, nothing to ask about
+            if(!choices.isEmpty()) for(Iterator<File> i=loose.iterator();i.hasNext();) if(!input.equals(i.next().getParentFile())) i.remove();
             if(choices.isEmpty() && loose.isEmpty()) throw new IOException("No mod files found.");
             for(File f:loose) ModRules.places(f.getName());
         } finally { if(out!=null) out.close(); }

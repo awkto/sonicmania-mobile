@@ -708,6 +708,10 @@ bool32 RSDK::LoadMod(ModInfo *info, const std::string &modsPath, const std::stri
                 std::string buf;
                 while (std::getline(stream, buf, ',')) {
                     buf = trim(buf);
+                    if (!AndroidModHasLibrary(modDir, buf)) {
+                        PrintLog(PRINT_NORMAL, "[MOD] No Android library for '%s', loading the rest of the mod", buf.c_str());
+                        continue;
+                    }
                     DrawStatus(("Starting logic " + buf + "...").c_str());
                     bool linked = false;
 

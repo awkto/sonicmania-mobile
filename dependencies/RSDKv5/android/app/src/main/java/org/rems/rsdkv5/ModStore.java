@@ -27,7 +27,6 @@ final class ModStore {
             try {
                 if(!dir.isDirectory()) throw new IOException("The folder is missing.");
                 ini=ModRules.read(new File(dir,"mod.ini"));
-                if(!ini.containsKey("name") && !ini.containsKey("modid")) throw new IOException("No name in mod.ini.");
             } catch(IOException e) { problem=dir.isDirectory()?"Cannot read mod.ini. Check its name and settings.":"The mod folder is missing."; }
             name=value(ini,"name",value(ini,"modid","Unnamed mod"));
             author=value(ini,"author","Unknown author");
@@ -43,19 +42,29 @@ final class ModStore {
                 windows |= f.endsWith(".dll");
                 scripts |= f.endsWith(".lua") || f.endsWith(".rsdk") || f.startsWith("data/scripts/") || f.startsWith("scripts/");
             }
+            String target=value(ini,"forceversion","0");
+            if(target.equals("0")) target=value(ini,"targetversion","5");
+            if(problem.isEmpty() && (target.equals("3") || target.equals("4"))) problem="This mod is for another Sonic game, not for Mania.";
+            boolean noLibrary=false;
             if(problem.isEmpty() && code) {
                 for(String token:logic.split(",",-1)) {
                     String base=token.trim().replaceFirst("\\.so$","");
                     try {
                         ModRules.safe(base);
                         File lib=library(dir,base);
-                        if(lib==null) throw new IOException(windows?"Windows DLLs cannot run on Android.":"The Android library is missing.");
+                        if(lib==null) {
+                            if(data.isEmpty()) throw new IOException(windows?"It is a Windows mod. Its code (.dll) cannot run on Android.":"Its code for Android is missing.");
+                            noLibrary=true; // the engine skips it and loads the rest
+                            continue;
+                        }
                         ElfCheck.validate(lib);
                     } catch(IOException e) { problem=e.getMessage(); break; }
                 }
             }
-            if(problem.isEmpty() && (windows||scripts)) {
-                partial=(windows?"Windows DLLs cannot run on Android. ":"")+(scripts?"These scripts cannot run here.":"");
+            windows &= !code || noLibrary; // with an Android library next to it the .dll is only for the PC
+            if(problem.isEmpty() && (windows||scripts||noLibrary)) {
+                partial=windows?"Its code is for Windows and cannot run here.":noLibrary?"Its code for Android is missing.":"";
+                if(scripts) partial+=(partial.isEmpty()?"":" ")+"Its scripts cannot run here.";
                 if(data.isEmpty() && !code) { problem=partial; partial=""; }
             }
             if(problem.isEmpty() && !code && data.isEmpty()) problem="No game files or Android code found.";
@@ -86,11 +95,11 @@ final class ModStore {
         String status() {
             if(!reason.isEmpty()) return "Off · Problem: "+reason;
             if(!problem.isEmpty()) return "Problem: "+problem;
-            return (enabled?"On":"Off")+(partial.isEmpty()?"":" · Only part works on Android. "+partial);
+            return (enabled?"On":"Off")+(partial.isEmpty()?"":" · Only the art, sound and level files are used. "+partial);
         }
         String details() {
             return name+" · "+version+"\n"+author+"\n"+description+"\n"+status()+"\n"+conflict+"\n"
-                +(code?"Native code":"Art and levels")+" · "+files.size()+" files · "+size+" bytes";
+                +(code?"Native code":"Art and levels")+" · "+files.size()+" files · "+(size<1<<20?Math.max(1,size>>10)+" KB":(size>>20)+" MB");
         }
     }
     static String value(Map<String,String> m,String key,String fallback) {
@@ -111,10 +120,16 @@ final class ModStore {
     }
     File state(String key) { return new File(root.getParentFile(),key); }
     void change(Mod mod,boolean on,String reason) throws IOException {
+        if(on && !mod.problem.isEmpty()) throw new IOException(mod.name+" cannot be turned on. "+mod.problem);
         mod.enabled=on;
         mod.reason=reason;
         write(state("reason-"+mod.id),reason);
         if(on) write(state("latest"),mod.id);
+    }
+    /** what an import left behind when the app was closed in the middle of it */
+    void tidy() {
+        for(File f:children(root.getParentFile()))
+            if((f.getName().startsWith("stage-") || f.getName().startsWith("removed-")) && System.currentTimeMillis()-f.lastModified()>3600000L) clean(f);
     }
     void load() throws IOException {
         mods.clear();
@@ -191,6 +206,8 @@ final class ModStore {
                 ImportJob.move(e.getKey(),dest);
                 added.add(dest);
                 Mod fresh=new Mod(dest,old!=null && old.enabled);
+                // a new mod is on, unless something about it does not work here
+                if(old==null) fresh.enabled=fresh.problem.isEmpty() && fresh.partial.isEmpty();
                 if(old==null) mods.add(fresh); else mods.set(mods.indexOf(old),fresh);
                 write(state("latest"),fresh.id);
             }

@@ -26,11 +26,25 @@ final class Recovery {
         for(String key:new String[]{"loading","starting","session","hang","javaCrash"}) store.state(key).delete();
     }
 
+    /** is the game still there, in the background? */
+    boolean running() {
+        String pid=ModStore.text(store.state("session")).split(" ")[0];
+        List<ActivityManager.RunningAppProcessInfo> all=((ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE)).getRunningAppProcesses();
+        if(all!=null) for(ActivityManager.RunningAppProcessInfo p:all) if(p.processName.endsWith(":game") && String.valueOf(p.pid).equals(pid)) return true;
+        return false;
+    }
+
+    /** the game is started again with other mods: end the one in the background */
+    void stopGame() {
+        if(running()) android.os.Process.killProcess(Integer.parseInt(ModStore.text(store.state("session")).split(" ")[0]));
+        clear();
+    }
+
     // An old marker alone is not evidence of a crash. Memory pressure, swipes
     // and force-stop all leave files behind too.
     ModStore.Mod recover() throws IOException {
         String[] session=ModStore.text(store.state("session")).split(" ");
-        if(session.length!=2) return null;
+        if(session.length!=2 || running()) return null;
         String id=ModStore.text(store.state("loading"));
         boolean crash=store.state("hang").exists() || store.state("javaCrash").exists();
         if(Build.VERSION.SDK_INT>=30) {
@@ -57,6 +71,7 @@ final class Recovery {
                 break;
             }
         }
+        else crash |= !id.isEmpty() || store.state("starting").exists();
         boolean hung=store.state("hang").exists();
         clear();
         if(!crash) return null;

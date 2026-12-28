@@ -4,6 +4,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <jni.h>
+#include <stdio.h>
 #include <string.h>
 
 static void fail(JNIEnv *env, const char *reason) {
@@ -30,12 +31,16 @@ JNIEXPORT void JNICALL Java_org_rems_rsdkv5_ImportJob_unpack(JNIEnv *env, jobjec
     (*env)->ReleaseStringUTFChars(env, input, path);
     struct archive_entry *entry;
     int count = 0;
-    while (rc == ARCHIVE_OK && (rc = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
-        if (++count > 12000) { fail(env, "Too many files."); break; }
+    // a warning is about a detail of the entry (a name in another character set, a time), its data is fine
+    while (rc == ARCHIVE_OK && ((rc = archive_read_next_header(a, &entry)) == ARCHIVE_OK || rc == ARCHIVE_WARN)) {
+        rc = ARCHIVE_OK;
+        if (++count > 40000) { fail(env, "Too many files."); break; }
         if (archive_entry_is_encrypted(entry)) { fail(env, "Password-protected archive."); break; }
         if (archive_entry_symlink(entry) || archive_entry_hardlink(entry)) { fail(env, "Links are not allowed."); break; }
-        const char *name = archive_entry_pathname(entry);
-        if (!name || strlen(name) > 512) { fail(env, "Invalid file name."); break; }
+        char spare[32];
+        const char *name = archive_entry_pathname(entry); // UTF-8, see charset.h
+        if (!name) { snprintf(spare, sizeof(spare), "file-%d", count); name = spare; }
+        if (!*name || strlen(name) > 512) { fail(env, "Invalid file name."); break; }
         if (archive_entry_filetype(entry) == AE_IFDIR) {
             if (*name == '/' || *name == '\\' || strstr(name, "../") || strstr(name, "..\\")) fail(env,"Unsafe folder path.");
             if ((*env)->ExceptionCheck(env)) break;

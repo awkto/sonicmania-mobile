@@ -514,3 +514,20 @@ void AndroidModEvent(const char *folder, const char *problem)
     env->DeleteLocalRef(id);
     env->DeleteLocalRef(reason);
 }
+
+bool AndroidModHasLibrary(const std::string &modDir, std::string logic)
+{
+    if (logic.size() > 3 && logic.compare(logic.size() - 3, 3, ".so") == 0)
+        logic.resize(logic.size() - 3);
+    size_t slash       = logic.find_last_of('/');
+    std::string folder = slash == std::string::npos ? "" : logic.substr(0, slash + 1);
+    std::string name   = logic.substr(folder.size());
+    for (const char *prefix : { "lib", "" }) {
+        for (const char *abi : { "arm64-v8a/", "lib/arm64-v8a/", "libs/arm64-v8a/", "" }) {
+            std::string file = std::string(app->activity->internalDataPath) + "/game/" + modDir + "/" + abi + folder + prefix + name + ".so";
+            if (access(file.c_str(), F_OK) == 0)
+                return true;
+        }
+    }
+    return false;
+}

@@ -1,6 +1,7 @@
 #ifndef ANDROIDHELPERS_H
 #define ANDROIDHELPERS_H
 // god i need to sort these out soon
+#include <string>
 #include <jni.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -61,4 +62,6 @@ void HideLoadingIcon();
 void SetLoadingIcon();
 
 void AndroidModEvent(const char *folder, const char *problem);
+// is there an Android library for this LogicFile? (the same places as ModStore.library)
+bool AndroidModHasLibrary(const std::string &modDir, std::string logic);
 #endif // ANDROID_ANDROIDHELPERS_H
