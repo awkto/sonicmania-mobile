@@ -1,3 +1,15 @@
+# Mania Mods · Android arm64
+
+This branch builds a separate **Mania Mods** APK with its own private game folder and saves. It keeps the portrait menus, 4:3 play area and touch pad with upstream game logic. The regular build's play setup, character and Encore changes, camera and zoom options, flight and shield assists, act resume, jump volume, map, speed controls, skips and boss fixes are absent.
+
+Import your own `Data.rsdk`. Open **Mods → Add ZIP** and choose one mod per archive. Put `mod.ini` at the root or inside one enclosing folder alongside `Data/`. Check the mods to enable, adjust their order, then choose **Done → Play**. To change them later, exit from the gear menu and reopen the app. ZIPs are limited to 512 MiB compressed and unpacked, with 12,000 entries.
+
+Data replacements and compatible native `LogicFile=` mods are supported. Use Android arm64 libraries built for upstream revision 3, mod loader 2. For `LogicFile=Example`, put `libExample.so` or `Example.so` beside `mod.ini`, under `arm64-v8a/`, or under `lib/arm64-v8a/` or `libs/arm64-v8a/`. Windows DLLs cannot run. **Use only trusted mods.** Native code has the app's privileges and can change its saves.
+
+The documentation below describes the regular build.
+
+---
+
 # Mania Mobile
 
 An unofficial fork of the [Sonic Mania decompilation](https://github.com/RSDKModding/Sonic-Mania-Decompilation) and the [RSDKv5 engine decompilation](https://github.com/RSDKModding/RSDKv5-Decompilation) that adds:
