@@ -43,7 +43,7 @@ final class ModRules {
     static String[] places(String name) throws IOException {
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".so") || lower.endsWith(".dll"))
-            throw new IOException("A library alone is not a mod. Choose the folder containing mod.ini. Windows DLLs cannot run here.");
+            throw new IOException("This is only the code of a mod. Add the whole mod, with its mod.ini. Windows code (.dll) cannot run here.");
         if (lower.endsWith(".gif")) return new String[]{"Sprites","Stages","Images"};
         if (lower.endsWith(".ogg") || lower.endsWith(".wav")) return new String[]{"Music","SoundFX"};
         return DIRS;

@@ -11,7 +11,7 @@ final class ElfCheck {
             if(in.length()<64 || in.readInt()!=0x7f454c46 || in.read()!=2 || in.read()!=1)
                 throw new IOException("This is not an Android arm64 library.");
             ByteBuffer elf=in.getChannel().map(java.nio.channels.FileChannel.MapMode.READ_ONLY,0,in.length()).order(ByteOrder.LITTLE_ENDIAN);
-            if(elf.getShort(18)!=183 || elf.getShort(16)!=3) throw new IOException("This library needs an arm64 build.");
+            if(elf.getShort(18)!=183 || elf.getShort(16)!=3) throw new IOException("Its code is for another kind of processor (it needs arm64).");
             int sh=(int)elf.getLong(40), count=elf.getShort(60)&65535;
             if(count==0) return; // Stripped section table. The engine checks the loaded symbols.
             boolean version=false,link=false;
@@ -32,13 +32,13 @@ final class ElfCheck {
                     if("modInfo".contentEquals(name)) {
                         int s=sh+64*idx;
                         int pos=(int)(elf.getLong(s+24)+elf.getLong(sym+8)-elf.getLong(s+16));
-                        if(elf.get(pos)!=3) throw new IOException("Wrong engine version. This app needs revision 3.");
-                        if(elf.get(pos+2)!=2) throw new IOException("Wrong mod loader version. This app needs version 2.");
+                        if(elf.get(pos)!=3) throw new IOException("It was made for another version of the game engine (this app has revision 3).");
+                        if(elf.get(pos+2)!=2) throw new IOException("It was made for another version of the mod loader (this app has version 2).");
                         version=true;
                     }
                 }
             }
-            if(!version || !link) throw new IOException("Missing "+(!version?"modInfo":"LinkModLogic")+" in the library.");
+            if(!version || !link) throw new IOException("Its library is not a Sonic Mania mod ("+(!version?"modInfo":"LinkModLogic")+" is missing).");
         } catch(RuntimeException e) { throw new IOException("Damaged Android library."); }
     }
 }
