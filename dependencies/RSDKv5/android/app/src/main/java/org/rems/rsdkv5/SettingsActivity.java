@@ -53,6 +53,10 @@ public class SettingsActivity extends AppCompatActivity {
         heading("Settings");
 
         // --- orientation
+        list.addView(button("Exit to manage mods on next launch", v -> {
+            finishAffinity();
+            Runtime.getRuntime().exit(0);
+        }));
         section("Screen");
         RadioGroup orient = new RadioGroup(this);
         RadioButton rp = radio("Portrait — 4:3 game on top, controls below", 1);

@@ -17,8 +17,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
 /**
- * sonicmania-mobile launcher: if Data.rsdk is already in the app's game folder, go straight
- * into the game. Otherwise ask the user to locate it once and copy it in.
+ * sonicmania-mobile launcher: choose mods before starting the engine.
  */
 public class Launcher extends AppCompatActivity {
     private TextView status;
@@ -65,6 +64,10 @@ public class Launcher extends AppCompatActivity {
         pick.setText(Prefs.hasData(this) ? "Play" : "Locate Data.rsdk");
         pick.setOnClickListener(v -> { if (Prefs.hasData(this)) startGame(); else picker.launch(new String[] { "*/*" }); });
         root.addView(pick, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        Button mods = new Button(this);
+        mods.setText("Mods");
+        mods.setOnClickListener(v -> startActivity(new Intent(this, ModsActivity.class)));
+        root.addView(mods);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
@@ -102,7 +105,7 @@ public class Launcher extends AppCompatActivity {
                 if (error != null) {
                     status.setText(error);
                 } else {
-                    startGame();
+                    recreate();
                 }
             }
         });
