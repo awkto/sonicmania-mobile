@@ -45,6 +45,45 @@ public class RSDK extends GameActivity {
     }
 
     private static File baseDir = null;
+    private Recovery recovery;
+    private final android.os.Handler watchdog=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stuck=() -> {
+        if(isFinishing() || !hasWindowFocus()) return;
+        try {
+            ModStore.write(recovery.store.state("hang"),"yes");
+            startActivity(new Intent(this,Launcher.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } catch(IOException ignored) {}
+    };
+
+    private void watchMods() {
+        recovery=new Recovery(this);
+        recovery.start();
+        Thread.UncaughtExceptionHandler original=Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread,error)->{
+            try { ModStore.write(recovery.store.state("javaCrash"),"yes"); } catch(IOException ignored) {}
+            original.uncaughtException(thread,error);
+        });
+    }
+
+    // Engine-thread notification. No changes to the mod function table.
+    public void modEvent(String id,String problem) {
+        watchdog.removeCallbacks(stuck);
+        try {
+            ModStore s=recovery.store;
+            if(id.isEmpty()) { s.state("loading").delete(); return; }
+            if(problem.isEmpty()) {
+                ModStore.write(s.state("loading"),id);
+                watchdog.postDelayed(stuck,30000);
+            } else {
+                for(ModStore.Mod m:s.mods) if(m.id.equals(id)) {
+                    s.change(m,false,problem);
+                    s.save();
+                    runOnUiThread(()->android.widget.Toast.makeText(this,m.name+" turned off. "+problem,android.widget.Toast.LENGTH_LONG).show());
+                }
+            }
+        } catch(IOException e) { android.util.Log.w("Mods","Could not save mod status"); }
+    }
     private static OutputStream log = null;
 
     private LoadingIcon loadingIcon;
@@ -92,8 +131,8 @@ public class RSDK extends GameActivity {
         setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
-        Launcher.engineStarted = true;
         baseDir = Prefs.gameDir(this);
+        watchMods();
         if (!Prefs.hasData(this)) {
             // launched without data (e.g. from recents) -> go through the launcher
             startActivity(new Intent(this, Launcher.class));
@@ -212,6 +251,7 @@ public class RSDK extends GameActivity {
             }
             videoPlaying = video;
             if (state != SCREEN_GAME) {
+                if (state == SCREEN_MENU && recovery.store.state("starting").exists()) recovery.store.state("starting").delete();
                 // the engine has reported a full screen scene: follow it from now on. The logos start now (the
                 // launch splash hid the black so far), so the backdrop's black-then-fade starts over here
                 if (menuStartUntil != 0 && state == SCREEN_INTRO && backdrop != null)
@@ -288,6 +328,8 @@ public class RSDK extends GameActivity {
                 log.flush();
         } catch (Exception e) {
         }
+        watchdog.removeCallbacks(stuck);
+        if(isFinishing()) recovery.clear();
         super.onDestroy();
         if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());
     }

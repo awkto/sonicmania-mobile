@@ -534,7 +534,9 @@ void RSDK::LoadMods(bool newOnly, bool32 getVersion)
                     continue;
                 ModInfo info  = {};
                 bool32 active = iniparser_getboolean(ini, keys[m], false);
+                if (active) AndroidModEvent(keys[m] + 5, "");
                 bool32 loaded = LoadMod(&info, modPath.string(), string(keys[m] + 5), active, getVersion);
+                if (active) AndroidModEvent("", "");
                 if (info.id.empty()) {
                     PrintLog(PRINT_NORMAL, "[MOD] Mod %s doesn't exist!", keys[m] + 5);
                     continue;
@@ -656,6 +658,7 @@ bool32 RSDK::LoadMod(ModInfo *info, const std::string &modsPath, const std::stri
 
         fClose(f);
         auto modIni = iniparser_load((modDir + "/mod.ini").c_str());
+        if (!modIni) return false;
 
         info->path       = modDir;
         info->folderName = folder;
@@ -715,6 +718,7 @@ bool32 RSDK::LoadMod(ModInfo *info, const std::string &modsPath, const std::stri
                         modLink linkModLogic          = (modLink)Link::GetSymbol(linkHandle, "LinkModLogic");
                         const ModVersionInfo *modInfo = (const ModVersionInfo *)Link::GetSymbol(linkHandle, "modInfo");
                         if (!modInfo) {
+                            AndroidModEvent(folder.c_str(), "Library has no modInfo.");
                             // PrintLog(PRINT_NORMAL, "[MOD] Failed to load mod %s...", folder.c_str());
                             PrintLog(PRINT_NORMAL, "[MOD] ERROR: Failed to find modInfo", file.string().c_str());
 
@@ -724,6 +728,7 @@ bool32 RSDK::LoadMod(ModInfo *info, const std::string &modsPath, const std::stri
                         }
 
                         if (modInfo->engineVer != targetModVersion.engineVer) {
+                            AndroidModEvent(folder.c_str(), "Wrong engine version.");
                             // PrintLog(PRINT_NORMAL, "[MOD] Failed to load mod %s...", folder.c_str());
                             PrintLog(PRINT_NORMAL, "[MOD] ERROR: Logic file '%s' engineVer %d does not match expected engineVer of %d",
                                      file.string().c_str(), modInfo->engineVer, targetModVersion.engineVer);
@@ -734,9 +739,10 @@ bool32 RSDK::LoadMod(ModInfo *info, const std::string &modsPath, const std::stri
                         }
 
                         if (modInfo->modLoaderVer != targetModVersion.modLoaderVer) {
-                            // PrintLog(PRINT_NORMAL, "[MOD] Failed to load mod %s...", folder.c_str());
-                            PrintLog(PRINT_NORMAL, "[MOD] ERROR: Logic file '%s' modLoaderVer  %d does not match expected modLoaderVer of %d",
-                                     file.string().c_str(), modInfo->modLoaderVer, targetModVersion.modLoaderVer);
+                            AndroidModEvent(folder.c_str(), "Wrong mod loader version.");
+                            iniparser_freedict(modIni);
+                            currentMod = cur;
+                            return false;
                         }
 
                         if (linkModLogic) {
@@ -744,16 +750,17 @@ bool32 RSDK::LoadMod(ModInfo *info, const std::string &modsPath, const std::stri
                             linked = true;
                         }
                         else {
-                            PrintLog(PRINT_ERROR, "[MOD] ERROR: Failed to find 'LinkModLogic' -> %s", Link::GetError());
+                            PrintLog(PRINT_NORMAL, "[MOD] ERROR: Failed to find 'LinkModLogic' -> %s", Link::GetError());
                         }
                         info->unloadMod = (void (*)())Link::GetSymbol(linkHandle, "UnloadMod");
                         info->modLogicHandles.push_back(linkHandle);
                     }
                     else {
-                        PrintLog(PRINT_ERROR, "[MOD] ERROR: Failed to open mod logic file -> %s", Link::GetError());
+                        PrintLog(PRINT_NORMAL, "[MOD] ERROR: Failed to open mod logic file -> %s", Link::GetError());
                     }
 
                     if (!linked) {
+                        AndroidModEvent(folder.c_str(), linkHandle ? "Library has no LinkModLogic." : "Android could not load the library. Check its dependencies.");
                         // PrintLog(PRINT_NORMAL, "[MOD] Failed to load mod %s...", folder.c_str());
                         PrintLog(PRINT_NORMAL, "[MOD] ERROR: Failed to link logic '%s'", file.string().c_str());
 

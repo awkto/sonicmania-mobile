@@ -60,4 +60,5 @@ void ShowLoadingIcon();
 void HideLoadingIcon();
 void SetLoadingIcon();
 
+void AndroidModEvent(const char *folder, const char *problem);
 #endif // ANDROID_ANDROIDHELPERS_H

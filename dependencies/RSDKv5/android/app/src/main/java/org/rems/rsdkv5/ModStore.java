@@ -2,74 +2,141 @@
 package org.rems.rsdkv5;
 
 import android.content.Context;
-import android.net.Uri;
 import android.util.AtomicFile;
 import java.io.*;
 import java.util.*;
-import java.util.zip.*;
 
 final class ModStore {
-    private static final long LIMIT = 512L << 20;
-    private final Context context;
-    private final File root;
+    final File root;
     private final AtomicFile config;
     final List<Mod> mods = new ArrayList<>();
 
     static final class Mod {
         final File dir;
-        final String description;
-        boolean enabled;
-
-        Mod(File dir, boolean enabled) throws IOException {
-            this.dir = dir;
-            this.enabled = enabled;
-            Map<String,String> ini = read(new File(dir, "mod.ini"));
-            String warning = "";
-            if (ini.containsKey("logicfile"))
-                warning = "\nNative code • requires compatible Android arm64 libraries";
-            if (hasDll(dir) || ini.containsKey("dllfile"))
-                warning += "\nWindows DLLs cannot run on Android. Only compatible data or Android code can load.";
-            description = value(ini, "name", dir.getName()) + "\n" + value(ini, "author", "Unknown author")
-                    + "  •  " + value(ini, "version", "1.0.0") + warning;
+        final String id,name,author,version,description,identity;
+        final List<String> files=new ArrayList<>();
+        final Set<String> data=new HashSet<>();
+        String problem="", partial="", conflict="", reason="";
+        long size;
+        boolean enabled, code;
+        Mod(File dir,boolean enabled) {
+            this.dir=dir;
+            this.enabled=enabled;
+            id=dir.getName();
+            Map<String,String> ini=Collections.emptyMap();
+            try {
+                if(!dir.isDirectory()) throw new IOException("The folder is missing.");
+                ini=ModRules.read(new File(dir,"mod.ini"));
+                if(!ini.containsKey("name") && !ini.containsKey("modid")) throw new IOException("No name in mod.ini.");
+            } catch(IOException e) { problem=dir.isDirectory()?"Cannot read mod.ini. Check its name and settings.":"The mod folder is missing."; }
+            name=value(ini,"name",value(ini,"modid","Unnamed mod"));
+            author=value(ini,"author","Unknown author");
+            version=value(ini,"version","1.0");
+            description=value(ini,"description","");
+            identity=value(ini,"modid",name).toLowerCase(Locale.ROOT);
+            scan(dir,"");
+            String logic=value(ini,"logicfile","");
+            code=!logic.isEmpty();
+            boolean windows=ini.containsKey("dllfile"), scripts=false;
+            for(String path:files) {
+                String f=path.toLowerCase(Locale.ROOT);
+                windows |= f.endsWith(".dll");
+                scripts |= f.endsWith(".lua") || f.endsWith(".rsdk") || f.startsWith("data/scripts/") || f.startsWith("scripts/");
+            }
+            if(problem.isEmpty() && code) {
+                for(String token:logic.split(",",-1)) {
+                    String base=token.trim().replaceFirst("\\.so$","");
+                    try {
+                        ModRules.safe(base);
+                        File lib=library(dir,base);
+                        if(lib==null) throw new IOException(windows?"Windows DLLs cannot run on Android.":"The Android library is missing.");
+                        ElfCheck.validate(lib);
+                    } catch(IOException e) { problem=e.getMessage(); break; }
+                }
+            }
+            if(problem.isEmpty() && (windows||scripts)) {
+                partial=(windows?"Windows DLLs cannot run on Android. ":"")+(scripts?"These scripts cannot run here.":"");
+                if(data.isEmpty() && !code) { problem=partial; partial=""; }
+            }
+            if(problem.isEmpty() && !code && data.isEmpty()) problem="No game files or Android code found.";
         }
-    }
-
-    ModStore(Context context) {
-        this.context = context;
-        root = new File(Prefs.gameDir(context), "mods");
-        root.mkdirs();
-        config = new AtomicFile(new File(root, "modconfig.ini"));
-    }
-
-    private static String value(Map<String,String> m, String key, String fallback) {
-        return m.containsKey(key) ? m.get(key) : fallback;
-    }
-
-    private static Map<String,String> read(File file) throws IOException {
-        Map<String,String> map = new LinkedHashMap<>();
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"))) {
-            for (String line; (line = r.readLine()) != null;) {
-                line = line.trim();
-                int split = line.indexOf('=');
-                if (split > 0 && !line.startsWith(";") && !line.startsWith("#"))
-                    map.put(line.substring(0, split).trim().toLowerCase(Locale.ROOT),
-                            line.substring(split + 1).trim().replaceAll("^\"|\"$", ""));
+        private void scan(File folder,String prefix) {
+            for(File f:children(folder)) {
+                String path=prefix+f.getName();
+                if(path.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>200) problem="A file path is too long.";
+                if(f.isDirectory()) scan(f,path+"/");
+                else {
+                    files.add(path);
+                    size+=f.length();
+                    String lower=path.toLowerCase(Locale.ROOT);
+                    if(lower.startsWith("data/") && !lower.startsWith("data/scripts/")) data.add(lower);
+                }
             }
         }
-        return map;
-    }
-
-    void load() throws IOException {
-        mods.clear();
-        if (!config.getBaseFile().exists() && !new File(root, "modconfig.ini.bak").exists()) return;
-        config.openRead().close(); // recover an interrupted atomic write
-        for (Map.Entry<String,String> e : read(config.getBaseFile()).entrySet()) {
-            if (!e.getKey().matches("m[0-9a-f]{16}")) continue;
-            File dir = new File(root, e.getKey());
-            if (dir.isDirectory()) mods.add(new Mod(dir, e.getValue().equalsIgnoreCase("y")));
+        private static File library(File dir,String base) {
+            String folder=base.substring(0,base.lastIndexOf('/')+1);
+            String name=base.substring(folder.length());
+            for(String prefix:new String[]{"lib",""})
+                for(String abi:new String[]{"arm64-v8a/","lib/arm64-v8a/","libs/arm64-v8a/",""}) {
+                    File file=new File(dir,abi+folder+prefix+name+".so");
+                    if(file.isFile()) return file;
+                }
+            return null;
+        }
+        String status() {
+            if(!reason.isEmpty()) return "Off · Problem: "+reason;
+            if(!problem.isEmpty()) return "Problem: "+problem;
+            return (enabled?"On":"Off")+(partial.isEmpty()?"":" · Only part works on Android. "+partial);
+        }
+        String details() {
+            return name+" · "+version+"\n"+author+"\n"+description+"\n"+status()+"\n"+conflict+"\n"
+                +(code?"Native code":"Art and levels")+" · "+files.size()+" files · "+size+" bytes";
         }
     }
-
+    static String value(Map<String,String> m,String key,String fallback) {
+        return m.containsKey(key)?m.get(key):fallback;
+    }
+    ModStore(Context c) {
+        root=new File(Prefs.gameDir(c),"mods");
+        root.mkdirs();
+        config=new AtomicFile(new File(root,"modconfig.ini"));
+    }
+    static String text(File f) {
+        try(BufferedReader r=new BufferedReader(new FileReader(f))) {
+            String s=r.readLine(); return s==null?"":s;
+        } catch(IOException e) { return ""; }
+    }
+    static void write(File f,String s) throws IOException {
+        try(Writer w=new FileWriter(f)) { w.write(s); }
+    }
+    File state(String key) { return new File(root.getParentFile(),key); }
+    void change(Mod mod,boolean on,String reason) throws IOException {
+        mod.enabled=on;
+        mod.reason=reason;
+        write(state("reason-"+mod.id),reason);
+        if(on) write(state("latest"),mod.id);
+    }
+    void load() throws IOException {
+        mods.clear();
+        if(!config.getBaseFile().exists() && !state("mods/modconfig.ini.bak").exists()) return;
+        config.openRead().close();
+        Map<String,Mod> winners=new HashMap<>();
+        for(Map.Entry<String,String> e:ModRules.read(config.getBaseFile()).entrySet()) {
+            if(!e.getKey().matches("m[0-9a-f]{16}")) continue;
+            Mod m=new Mod(new File(root,e.getKey()),e.getValue().equalsIgnoreCase("y"));
+            m.reason=text(state("reason-"+m.id));
+            if(!m.reason.isEmpty()) m.enabled=false;
+            mods.add(m);
+            if(m.enabled) for(String file:m.data) {
+                Mod first=winners.get(file);
+                if(first==null) winners.put(file,m);
+                else {
+                    String warning=first.name+" wins over "+m.name+" for "+file+". Move a mod up to give it priority.";
+                    m.conflict=first.conflict=warning;
+                }
+            }
+        }
+    }
     void save() throws IOException {
         StringBuilder text = new StringBuilder("[Mods]\n");
         for (Mod mod : mods)
@@ -84,18 +151,14 @@ final class ModStore {
         }
     }
 
-    private static File[] children(File dir) {
+    static File[] children(File dir) {
         File[] files = dir.listFiles();
         return files == null ? new File[0] : files;
     }
 
-    private static boolean hasDll(File dir) {
-        for (File f : children(dir))
-            if (f.getName().toLowerCase(Locale.ROOT).endsWith(".dll") || (f.isDirectory() && hasDll(f))) return true;
-        return false;
-    }
-
-    private static void clean(File dir) {
+    static void clean(File dir) {
+        try { if(android.system.OsConstants.S_ISLNK(android.system.Os.lstat(dir.getPath()).st_mode)) { dir.delete(); return; } }
+        catch(android.system.ErrnoException e) { return; }
         if (dir.isDirectory()) for (File f : children(dir)) clean(f);
         dir.delete();
     }
@@ -113,81 +176,29 @@ final class ModStore {
         clean(retired);
     }
 
-    private static long copy(InputStream in, File file, long remaining, ZipEntry entry) throws IOException {
-        if (in == null || !file.createNewFile()) throw new IOException("Missing input or duplicate file");
-        CRC32 crc = new CRC32();
-        long size = 0;
-        try (OutputStream out = new FileOutputStream(file)) {
-            byte[] buffer = new byte[32768];
-            for (int n; (n = in.read(buffer)) != -1;) {
-                size += n;
-                if (size > remaining) throw new IOException("Mod exceeds size limit");
-                crc.update(buffer, 0, n);
-                out.write(buffer, 0, n);
-            }
-        }
-        if (entry != null && (entry.getSize() != size || entry.getCrc() != crc.getValue()))
-            throw new IOException("Corrupt ZIP entry");
-        return size;
-    }
-
-    void install(Uri uri) throws IOException {
-        String id = "m" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
-        File staging = new File(root.getParentFile(), "import-" + id);
-        if (!staging.mkdir()) throw new IOException("Cannot create staging folder");
-        File archive = new File(staging, "mod.zip");
-        File content = new File(staging, "content");
+    void install(Map<File,Mod> selected,File staging) throws IOException {
+        Map<File,File> backups=new LinkedHashMap<>();
+        List<File> added=new ArrayList<>();
         try {
-            try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-                copy(in, archive, LIMIT, null);
-            }
-            try (ZipFile zip = new ZipFile(archive)) {
-                if (zip.size() > 12000) throw new IOException("Too many files");
-                long left = LIMIT;
-                Enumeration<? extends ZipEntry> entries = zip.entries();
-                while (entries.hasMoreElements()) {
-                    ZipEntry e = entries.nextElement();
-                    String name = e.getName().replace('\\', '/');
-                    String[] parts = name.split("/", -1);
-                    if (name.startsWith("/") || name.contains(":") || name.indexOf(0) >= 0
-                            || parts.length > 24 || name.getBytes("UTF-8").length > 200)
-                        throw new IOException("Invalid ZIP path");
-                    for (String part : parts)
-                        if (part.equals("..") || part.equals(".")) throw new IOException("Invalid ZIP path");
-                    if (e.isDirectory()) continue;
-                    File out = new File(content, name);
-                    if (!out.getCanonicalPath().startsWith(content.getCanonicalPath() + File.separator))
-                        throw new IOException("Invalid ZIP path");
-                    out.getParentFile().mkdirs();
-                    try (InputStream in = zip.getInputStream(e)) {
-                        left -= copy(in, out, left, e);
-                    }
+            for(Map.Entry<File,Mod> e:selected.entrySet()) {
+                Mod old=e.getValue();
+                File dest=old==null?new File(root,"m"+UUID.randomUUID().toString().replace("-","").substring(0,16)):old.dir;
+                if(old!=null && dest.exists()) {
+                    File backup=new File(staging,"previous-"+old.id);
+                    ImportJob.move(dest,backup);
+                    backups.put(dest,backup);
                 }
+                ImportJob.move(e.getKey(),dest);
+                added.add(dest);
+                Mod fresh=new Mod(dest,old!=null && old.enabled);
+                if(old==null) mods.add(fresh); else mods.set(mods.indexOf(old),fresh);
+                write(state("latest"),fresh.id);
             }
-            File source = null;
-            List<File> candidates = new ArrayList<>();
-            candidates.add(content);
-            Collections.addAll(candidates, children(content));
-            for (File dir : candidates) {
-                File ini = new File(dir, "mod.ini");
-                if (!ini.isFile()) continue;
-                if (source != null || ini.length() > 65536 || read(ini).isEmpty())
-                    throw new IOException("Expected one valid mod.ini");
-                source = dir;
-            }
-            if (source == null) throw new IOException("No mod.ini at root or one folder down");
-            File dest = new File(root, id);
-            if (!source.renameTo(dest)) throw new IOException("Cannot install mod");
-            try {
-                mods.add(new Mod(dest, false));
-                save();
-            } catch (IOException e) {
-                clean(dest);
-                throw e;
-            }
-        } finally {
-            clean(staging);
+            save();
+        } catch(IOException e) {
+            for(File f:added) clean(f);
+            for(Map.Entry<File,File> b:backups.entrySet()) ImportJob.move(b.getValue(),b.getKey());
+            throw e;
         }
     }
-
 }

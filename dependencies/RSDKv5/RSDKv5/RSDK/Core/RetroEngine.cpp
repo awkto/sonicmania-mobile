@@ -1338,10 +1338,13 @@ void RSDK::InitGameLink()
         if (!currentMod->active)
             break;
         for (modLinkSTD linkModLogic : modList[m].linkModLogic) {
+            AndroidModEvent(modList[m].folderName.c_str(), "");
             if (!linkModLogic(&info, modList[m].id.c_str())) {
+                AndroidModEvent(modList[m].folderName.c_str(), "The library refused to start.");
                 modList[m].active = false;
-                PrintLog(PRINT_ERROR, "[MOD] Failed to link logic for mod %s!", modList[m].id.c_str());
+                PrintLog(PRINT_NORMAL, "[MOD] Failed to link logic for mod %s!", modList[m].id.c_str());
             }
+            AndroidModEvent("", "");
         }
     }
 

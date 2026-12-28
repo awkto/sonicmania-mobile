@@ -501,3 +501,16 @@ std::string AndroidModPath(const std::string &relative)
     return root + relative;
 }
 }
+
+// Keep diagnostics out of the engine and game ABI.
+void AndroidModEvent(const char *folder, const char *problem)
+{
+    auto *jni = GetJNISetup();
+    auto *env = jni->env;
+    auto method = env->GetMethodID(jni->clazz, "modEvent", "(Ljava/lang/String;Ljava/lang/String;)V");
+    jstring id = env->NewStringUTF(folder);
+    jstring reason = env->NewStringUTF(problem);
+    env->CallVoidMethod(jni->thiz, method, id, reason);
+    env->DeleteLocalRef(id);
+    env->DeleteLocalRef(reason);
+}

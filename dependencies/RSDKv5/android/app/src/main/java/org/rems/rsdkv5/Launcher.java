@@ -20,7 +20,6 @@ import androidx.appcompat.app.AppCompatActivity;
  * sonicmania-mobile launcher: choose mods before starting the engine.
  */
 public class Launcher extends AppCompatActivity {
-    static boolean engineStarted;
     private TextView status;
     private ProgressBar progress;
     private Button pick;
@@ -29,9 +28,8 @@ public class Launcher extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Never rewrite modconfig under a live native engine.
-        if (engineStarted) {
-            startActivity(new Intent(this, RSDK.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        if (new ModStore(this).state("session").exists()) {
+            startActivity(new Intent(this, ModsActivity.class));
             finish();
             return;
         }
@@ -119,7 +117,7 @@ public class Launcher extends AppCompatActivity {
     }
 
     private void startGame() {
-        startActivity(new Intent(this, RSDK.class));
+        startActivity(new Intent(this, ModsActivity.class).setAction("play"));
         finish();
     }
 

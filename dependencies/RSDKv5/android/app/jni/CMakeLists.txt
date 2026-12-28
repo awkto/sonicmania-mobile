@@ -12,3 +12,4 @@ foreach(child ${children})
         add_subdirectory(${child})
     endif()
 endforeach()
+# Importer and game are independent native targets.

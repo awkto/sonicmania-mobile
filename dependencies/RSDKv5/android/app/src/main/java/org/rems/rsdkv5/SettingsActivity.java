@@ -53,9 +53,10 @@ public class SettingsActivity extends AppCompatActivity {
         heading("Settings");
 
         // --- orientation
-        list.addView(button("Exit to manage mods on next launch", v -> {
-            finishAffinity();
-            Runtime.getRuntime().exit(0);
+        list.addView(button("Mods", v -> {
+            new Recovery(this).clear();
+            startActivity(new android.content.Intent(this, ModsActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            android.os.Process.killProcess(android.os.Process.myPid());
         }));
         section("Screen");
         RadioGroup orient = new RadioGroup(this);
@@ -92,6 +93,7 @@ public class SettingsActivity extends AppCompatActivity {
         restartNote = note("");
         Button restart = button("Restart now", v -> {
             finishAffinity();
+            new Recovery(this).clear();
             Runtime.getRuntime().exit(0);
         });
         list.addView(restart);

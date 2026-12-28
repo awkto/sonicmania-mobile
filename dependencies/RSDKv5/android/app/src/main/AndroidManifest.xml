@@ -38,6 +38,7 @@
         </activity>
 
         <activity android:name=".RSDK"
+            android:process=":game" android:excludeFromRecents="true"
             android:exported="false"
             android:icon="@mipmap/ic_launcher"
             android:alwaysRetainTaskState="true"
@@ -49,11 +50,25 @@
             <meta-data android:name="android.app.lib_name" android:value="RetroEngine"/>
         </activity>
 
-        <activity android:name=".ModsActivity" android:exported="false"
+        <activity android:name=".ModsActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content" android:mimeType="application/*"/>
+            </intent-filter>
+        </activity>
 
         <activity android:name=".SettingsActivity"
+            android:process=":game"
             android:exported="false"
             android:label="Settings"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />

@@ -36,7 +36,7 @@ jobs:
           : "${ANDROID_KEYSTORE_B64:?Missing release key}"
           echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
       - name: Every native function can be found by Java
         run: |
           unzip -qo dependencies/RSDKv5/android/app/build/outputs/apk/release/app-release.apk 'lib/*' -d "$RUNNER_TEMP/apk"
