@@ -20,7 +20,7 @@ It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the R
 - Touch controls laid out below a 4:3 game view in portrait, or over the game in landscape. They are configurable: layout, button size, opacity and vibration.
 - Fast-forward while a button is held, at a speed you choose.
 - **Zoom**: Default, Zoom 1 or Zoom 2 shows more of each level. It changes straight away; menus and special stages stay at the original size.
-- **Pocket shield** (optional, off by default): when you have a shield and break a box with another one, the first goes into your pocket (shown under the ring count). The POCKET button, `E` or a gamepad's right bumper swaps the two. It stays through the acts of a zone, or in the next zones too if you choose so.
+- **Pocket shield** (optional, off by default): when you have a shield and break a box with another one, the first goes into your pocket (shown under the ring count). With one in the pocket already, a new shield only replaces the one you wear. The POCKET button, `E` or a gamepad's right bumper swaps the two. It stays through the acts of a zone, or in the next zones too if you choose so.
 - **Loose camera** (optional): the screen moves less up and down, and more so the further you zoom out.
 - **In-game map**: the whole act with the player's position. Pan, zoom, then close it to carry on playing.
 - **Faster start**: no boot logos, the title skips to the menu with one press, and menu transitions run faster after you press a button.

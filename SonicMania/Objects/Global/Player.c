@@ -992,17 +992,17 @@ void Player_ApplyShield(EntityPlayer *player)
 }
 // sonicmania-mobile: the pocket (RSDK Scene.hpp, SM_SetPocket): the first of two shields is kept for later
 bool32 Player_PocketOn(void) { return RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKET) && isMainGameMode(); }
-// a new shield comes on: the current one goes into the pocket. The same kind again only fills an empty pocket.
-void Player_StorePocket(int32 current, int32 shield)
+// a new shield comes on: the current one goes into an empty pocket. With a shield in the pocket already, the new one only replaces the current one.
+void Player_StorePocket(int32 current)
 {
-    if (current && Player_PocketOn() && (current != shield || !globals->pocketShield))
+    if (current && Player_PocketOn() && !globals->pocketShield)
         globals->pocketShield = current;
 }
 // the player gets a shield from a box
-void Player_PocketShield(EntityPlayer *player, int32 shield)
+void Player_PocketShield(EntityPlayer *player)
 {
     if (RSDK.GetEntitySlot(player) == SLOT_PLAYER1)
-        Player_StorePocket(player->shield, shield);
+        Player_StorePocket(player->shield);
 }
 // the pocketed shield comes on, and the one that was on goes into the pocket. Not under water with a shield that water puts out.
 bool32 Player_UsePocket(EntityPlayer *player)
