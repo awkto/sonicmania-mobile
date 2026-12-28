@@ -322,7 +322,7 @@ void AIZSetup_GetCutsceneSetupPtr(void)
 void AIZSetup_Cutscene_SkipCB(void)
 {
 #if MANIA_USE_PLUS
-    if (isEncoreLevels()) // sonicmania-mobile (#37)
+    if (globals->gameMode == MODE_ENCORE)
         RSDK.SetScene("Encore Mode", "Green Hill Zone+ 1");
     else
 #endif

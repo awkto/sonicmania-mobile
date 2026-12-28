@@ -85,9 +85,6 @@ bool32 PSZ2Outro_Cutscene_HandleCameraMovement(EntityCutsceneSeq *host)
     EntityCamera *camera    = RSDK_GET_ENTITY(SLOT_CAMERA1, Camera);
 
     if (host->timer == 180) {
-        // sonicmania-mobile: on a wide screen the left edge is as far back as the capsule, and Sonic could not walk past it
-        foreach_all(EggPrison, prison) { prison->notSolid = true; }
-
         foreach_active(Player, player)
         {
             player->position.x = camera->position.x - (ScreenInfo->center.x << 16) - 0x400000;

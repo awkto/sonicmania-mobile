@@ -60,7 +60,7 @@ void TTCutscene_StartCutscene(void)
 #if MANIA_USE_PLUS
 void TTCutscene_Cutscene_SkipCB(void)
 {
-    if (isEncoreLevels()) // sonicmania-mobile (#37)
+    if (globals->gameMode == MODE_ENCORE)
         RSDK.SetScene("Encore Mode", "Stardust Speedway Zone+ 1");
     else
         RSDK.SetScene("Mania Mode", "Stardust Speedway Zone 1");
@@ -234,7 +234,7 @@ bool32 TTCutscene_Cutscene_NextScene(EntityCutsceneSeq *host)
     if (host->timer >= 64) {
 
 #if MANIA_USE_PLUS
-        if (isEncoreLevels()) // sonicmania-mobile (#37)
+        if (globals->gameMode == MODE_ENCORE)
             RSDK.SetScene("Encore Mode", "Stardust Speedway Zone+ 1");
         else
 #endif

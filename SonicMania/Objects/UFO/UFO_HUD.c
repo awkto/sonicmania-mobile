@@ -13,8 +13,7 @@ void UFO_HUD_Update(void)
 {
     RSDK_THIS(UFO_HUD);
 
-// sonicmania-mobile: dev leftover (Y = instant mach level-up) disabled; the on-screen Y button made it easy to hit
-#if MANIA_USE_PLUS && GAME_VERSION != VER_107 && 0
+#if MANIA_USE_PLUS && GAME_VERSION != VER_107
     if (ControllerInfo->keyY.press) {
         // Not original code, should help fix some crashes/glitches that occur due to how this works through
         Entity *selfStore = SceneInfo->entity;

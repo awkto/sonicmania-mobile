@@ -11,18 +11,12 @@ android {
         buildConfig true
     }
     defaultConfig {
-        applicationId "dev.awkto.sonicmania"
+        applicationId "dev.awkto.sonicmania.mods"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 808
-        versionName "0.8.8"
-        manifestPlaceholders = [appLabel: "Mania Mobile"]
-        // preview builds install next to the release (own app id, own data): ./gradlew assembleRelease -PPREVIEW
-        if (project.hasProperty("PREVIEW")) {
-            applicationIdSuffix ".preview"
-            versionNameSuffix "-preview"
-            manifestPlaceholders = [appLabel: "Mania Preview"]
-        }
+        versionCode 1
+        versionName "0.1.0"
+        manifestPlaceholders = [appLabel: "Mania Mods"]
         if(project.hasProperty("RETRO_DISABLE_PLUS"))
             autobuildFlag = true
         if(project.hasProperty("RETRO_REVISION"))
@@ -39,7 +33,7 @@ android {
     }
     signingConfigs {
         release {
-            // Mania Mobile releases are signed with the project key from the environment (CI secrets:
+            // Mania Mods releases are signed with the project key from the environment (CI secrets:
             // ANDROID_KEYSTORE_FILE + passwords). Without it, fall back to upstream's public test key.
             def ks = System.getenv("ANDROID_KEYSTORE_FILE")
             if (ks) {

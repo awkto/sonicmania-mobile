@@ -50,7 +50,7 @@ public:
         return true;
     };
 
-    static void SetWindowTitle(); // sonicmania-mobile: desktop builds add the view settings
+    static inline void SetWindowTitle() { SDL_SetWindowTitle(window, gameVerInfo.gameTitle); };
 
     static SDL_Window *window;
     static SDL_Renderer *renderer;
@@ -60,9 +60,7 @@ public:
 
 private:
     static bool SetupRendering();
-public: // sonicmania-mobile: zoom switches screen size per scene
     static void InitVertexBuffer();
-private:
     static bool InitGraphicsAPI();
 
     static void GetDisplays();

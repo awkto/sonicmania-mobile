@@ -233,7 +233,7 @@ void Player_LateUpdate(void)
                     }
                 }
 #if MANIA_USE_PLUS
-                else if (isEncoreSwap()) { // sonicmania-mobile (#38): was MODE_ENCORE
+                else if (globals->gameMode == MODE_ENCORE) {
                     EntityPlayer *sidekick = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
                     if (globals->stock == ID_NONE && !sidekick->classID) {
                         RSDK.SetEngineState(ENGINESTATE_FROZEN);
@@ -272,7 +272,7 @@ void Player_LateUpdate(void)
                         Music_JingleFadeOut(TRACK_DROWNING, false);
                     }
 #if MANIA_USE_PLUS
-                    else if (isEncoreSwap()) { // sonicmania-mobile (#38): was MODE_ENCORE
+                    else if (globals->gameMode == MODE_ENCORE) {
                         EntityPlayer *sidekick = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
                         if (globals->stock == ID_NONE && !sidekick->classID) {
                             SceneInfo->timeEnabled = false;
@@ -376,9 +376,6 @@ void Player_LateUpdate(void)
 
 void Player_StaticUpdate(void)
 {
-    // sonicmania-mobile: the host shows its pocket button while there is something in it
-    RSDK.SetVideoSetting(SM_VIDEOSETTING_POCKETHELD, Player_PocketOn() ? globals->pocketShield : SHIELD_NONE);
-
 #if MANIA_USE_PLUS
     // Moved here from ERZ start since flying can now be done in any stage, not just ERZ
     if (Player->superDashCooldown > 0) {
@@ -707,27 +704,6 @@ void Player_StageLoad(void)
         globals->playerID |= ID_KNUCKLES_ASSIST;
     }
 
-#if MANIA_USE_PLUS
-    // sonicmania-mobile (#38): a Mania game with Encore swapping gets its pair back each act (and on a restart):
-    // the current lead stays in front, the other one of the pair (fallen or not) follows
-    if (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE && (globals->swapPair >> 8)) {
-        int32 a = globals->swapPair & 0xFF, b = (globals->swapPair >> 8) & 0xFF, lead = GET_CHARACTER_ID(1);
-        if (lead == b)
-            globals->playerID = b | (a << 8);
-        else
-            globals->playerID = a | (b << 8);
-        globals->stock = ID_NONE;
-    }
-#endif
-
-    // sonicmania-mobile: the pocket lasts through the acts of a zone; another zone empties it, unless it is kept across zones
-    int32 pocketZone = Zone_GetZoneID() + 1;
-    if (pocketZone != ZONE_INVALID + 1) {
-        if (globals->pocketZone && globals->pocketZone != pocketZone && RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKET) != 2)
-            globals->pocketShield = SHIELD_NONE;
-        globals->pocketZone = pocketZone;
-    }
-
     Player->playerCount = 0;
     Player->active      = ACTIVE_ALWAYS;
 
@@ -989,44 +965,6 @@ void Player_ApplyShield(EntityPlayer *player)
         EntityShield *shield = RSDK_GET_ENTITY(Player->playerCount + RSDK.GetEntitySlot(player), Shield);
         RSDK.ResetEntity(shield, Shield->classID, player);
     }
-}
-// sonicmania-mobile: the pocket (RSDK Scene.hpp, SM_SetPocket): the first of two shields is kept for later
-bool32 Player_PocketOn(void) { return RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKET) && isMainGameMode(); }
-// a new shield comes on: the current one goes into the pocket. The same kind again only fills an empty pocket.
-void Player_StorePocket(int32 current, int32 shield)
-{
-    if (current && Player_PocketOn() && (current != shield || !globals->pocketShield))
-        globals->pocketShield = current;
-}
-// the player gets a shield from a box
-void Player_PocketShield(EntityPlayer *player, int32 shield)
-{
-    if (RSDK.GetEntitySlot(player) == SLOT_PLAYER1)
-        Player_StorePocket(player->shield, shield);
-}
-// the pocketed shield comes on, and the one that was on goes into the pocket. Not under water with a shield that water puts out.
-bool32 Player_UsePocket(EntityPlayer *player)
-{
-    int32 shield = globals->pocketShield;
-    if (!shield || !Player_CheckValidState(player) || player->superState == SUPERSTATE_SUPER || player->superState == SUPERSTATE_FADEIN
-        || (player->underwater && (shield == SHIELD_FIRE || shield == SHIELD_LIGHTNING)))
-        return false;
-
-    globals->pocketShield = player->shield;
-    player->shield        = shield;
-    Player_ApplyShield(player);
-
-    switch (shield) {
-        default: RSDK.PlaySfx(Shield->sfxBlueShield, false, 255); break;
-        case SHIELD_BUBBLE:
-            RSDK.PlaySfx(Shield->sfxBubbleShield, false, 255);
-            player->drownTimer = 0;
-            Music_JingleFadeOut(TRACK_DROWNING, false);
-            break;
-        case SHIELD_FIRE: RSDK.PlaySfx(Shield->sfxFireShield, false, 255); break;
-        case SHIELD_LIGHTNING: RSDK.PlaySfx(Shield->sfxLightningShield, false, 255); break;
-    }
-    return true;
 }
 void Player_ChangeCharacter(EntityPlayer *entity, int32 character)
 {
@@ -1979,8 +1917,7 @@ void Player_HandleDeath(EntityPlayer *player)
         // Sidekicks just respawn, no biggie
 #if MANIA_USE_PLUS
         EntityPlayer *leader = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
-        // sonicmania-mobile (#38): Encore swapping on Mania levels too
-        if (!isEncoreSwap() || (leader->state != Player_State_Death && leader->state != Player_State_Drown)) {
+        if (globals->gameMode != MODE_ENCORE || (leader->state != Player_State_Death && leader->state != Player_State_Drown)) {
             player->angle            = 0x80;
             player->state            = Player_State_HoldRespawn;
             player->abilityPtrs[0]   = dust;
@@ -2029,8 +1966,7 @@ void Player_HandleDeath(EntityPlayer *player)
     else {
 #if MANIA_USE_PLUS
         // if we're in encore mode AND can swap to the next player, just do that
-        // sonicmania-mobile (#38): also on a Mania game set to swap ENCORE (the fallen lead is gone for the act)
-        if (isEncoreSwap() && Player_SwapMainPlayer(false)) {
+        if (globals->gameMode == MODE_ENCORE && Player_SwapMainPlayer(false)) {
             EntityPlayer *player2 = RSDK_GET_ENTITY(SLOT_PLAYER2, Player);
 
             globals->characterFlags &= ~(1 << HUD_CharacterIndexFromID(player2->characterID));
@@ -3452,14 +3388,6 @@ bool32 Player_SwapMainPlayer(bool32 forceSwap)
                 return false;
             }
         }
-        else if (globals->gameMode != MODE_ENCORE && globals->swapStyle == SWAPSTYLE_FREE) {
-            // sonicmania-mobile (#37): free swap also works in the air, as long as both are moving freely
-            // (not flying back in, hurt, held by an object or in a cutscene state)
-            if (self->state != Player_State_Ground && self->state != Player_State_Roll && self->state != Player_State_Air)
-                return false;
-            if (sidekick->state != Player_State_Ground && sidekick->state != Player_State_Roll && sidekick->state != Player_State_Air)
-                return false;
-        }
         else {
             if (self->state != Player_State_Ground && self->state != Player_State_Roll)
                 return false;
@@ -3506,11 +3434,7 @@ bool32 Player_SwapMainPlayer(bool32 forceSwap)
     // small problem though-- PhantomRider steals P1's camera!!
     // this will cause a null pointer dereference for the camera and will crash the game
     // To fix this crash, add a self->camera check right before this line
-    // sonicmania-mobile: guarded (see above)
-    if (self->camera)
-        self->camera->state = Camera_State_FollowXY;
-    if (globals->gameMode != MODE_ENCORE) // sonicmania-mobile (#37): lives stay with the lead in Mania rules
-        self->lives = sidekick->lives;
+    self->camera->state   = Camera_State_FollowXY;
     Player_UpdatePhysicsState(self);
 
     sidekick->controllerID    = sidekickController;
@@ -4664,40 +4588,9 @@ void Player_State_BubbleBounce(void)
         self->state = Player_State_Air;
     }
 }
-// sonicmania-mobile (#41): sidekick flight assist off; the app can switch it live (GetVideoSetting 0x5C03, -1 = not set)
-static bool32 Player_SidekickFlightOff(void)
-{
-    int32 live = RSDK.GetVideoSetting(0x5C03);
-    return live >= 0 ? live : globals->noSidekickFlight;
-}
-
-// sonicmania-mobile: flight cancel, an app option (GetVideoSetting 0x5C07, off by default): Down + Jump while a Tails you control flies
-static bool32 Player_FlightCancelOn(void) { return RSDK.GetVideoSetting(0x5C07) != 0; }
-
 void Player_State_TailsFlight(void)
 {
     RSDK_THIS(Player);
-
-    // flight cancel: drop out of the flight into the normal jump fall. jumpAbilityState stays 0, so he cannot start a new flight
-    // before he lands (as after any jump ability).
-    if (self->stateInput != Player_Input_P2_AI && Player_FlightCancelOn() && self->down && self->jumpPress) {
-        RSDK.SetSpriteAnimation(self->aniFrames, ANI_JUMP, &self->animator, false, 0);
-        self->jumpAbilityState = 0;
-        self->abilitySpeed     = 0;
-        self->abilityValue     = 0;
-        self->timer            = 0;
-        self->applyJumpCap     = false;
-        self->state            = Player_State_Air;
-        self->nextGroundState  = Player_State_Ground;
-        return;
-    }
-
-    // switched off mid-flight: the AI sidekick stops flying (a carried leader is let go)
-    if (self->stateInput == Player_Input_P2_AI && Player_SidekickFlightOff()) {
-        RSDK.SetSpriteAnimation(self->aniFrames, ANI_JUMP, &self->animator, false, 0);
-        self->state = Player_State_Air;
-        return;
-    }
 
     Player_HandleAirFriction();
 
@@ -6325,14 +6218,7 @@ void Player_JumpAbility_Tails(void)
 {
     RSDK_THIS(Player);
 
-    // sonicmania-mobile (#41): "sidekick flight assist off" keeps the AI sidekick Tails from flying (no carrying or assisting
-    // the leader); a Tails the player controls flies as usual. The stock fly-in when the sidekick falls behind is kept.
-    bool32 flightOff = Player_SidekickFlightOff() && self->stateInput == Player_Input_P2_AI;
-
-    // flight cancel: Down + Jump is the cancel, so it does not start a flight
-    bool32 cancelHeld = self->stateInput != Player_Input_P2_AI && self->down && Player_FlightCancelOn();
-
-    if (!flightOff && !cancelHeld && self->jumpPress && self->jumpAbilityState == 1
+    if (self->jumpPress && self->jumpAbilityState == 1
         && (self->stateInput != Player_Input_P2_AI
             || (self->up
 #if MANIA_USE_PLUS
@@ -6542,26 +6428,12 @@ void Player_Input_P1(void)
                     Zone_StartFadeOut(64, 0xF0F0F0);
                 }
 
-                // sonicmania-mobile (#37/#38): free / Encore swap trades the two chosen characters on Y outside Encore mode too
-                if ((globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle != SWAPSTYLE_NONE)) && controller->keyY.press) {
+                if (globals->gameMode == MODE_ENCORE && controller->keyY.press) {
                     if (HUD->swapCooldown || !Player_CheckValidState(self) || !Player_SwapMainPlayer(false)) {
                         RSDK.PlaySfx(Player->sfxSwapFail, false, 0xFF);
                     }
-                    else if (globals->gameMode != MODE_ENCORE) {
-                        // sonicmania-mobile (#37): a free swap can happen in the air, where Y also turns Super:
-                        // this press was the swap
-                        controller->keyY.press = false;
-                    }
                 }
 #endif
-
-                // sonicmania-mobile: the pocket: Z, a pad's right bumper or the host's own button
-                bool32 pocketPress = RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKETHELD) || controller->keyZ.press;
-#if MANIA_USE_PLUS
-                pocketPress |= TriggerInfoR[self->controllerID].keyBumper.press;
-#endif
-                if (pocketPress && Player_PocketOn() && RSDK.GetEntitySlot(self) == SLOT_PLAYER1 && globals->pocketShield && !Player_UsePocket(self))
-                    RSDK.PlaySfx(Player->sfxSwapFail, false, 0xFF);
 
                 if (self->controllerID == CONT_P1 && SceneInfo->debugMode && self->state != Player_State_Transform
                     && ControllerInfo[CONT_P1].keyX.press && globals->gameMode != MODE_TIMEATTACK) {

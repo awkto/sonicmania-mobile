@@ -287,7 +287,7 @@ void PBL_Setup_SaveAndChangeScene(void)
             saveRAM->stock          = globals->stock;
             saveRAM->playerID       = globals->playerID;
 
-            if (isEncoreLevels()) // sonicmania-mobile (#37)
+            if (globals->gameMode == MODE_ENCORE)
                 RSDK.SetScene("Encore Mode", "");
             else
                 RSDK.SetScene("Mania Mode", "");

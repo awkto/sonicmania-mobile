@@ -77,13 +77,6 @@ void Zone_LateUpdate(void)
 
 void Zone_StaticUpdate(void)
 {
-    SaveGame_PublishEmeralds(); // sonicmania-mobile: the app reads the collected emeralds
-#ifdef __EMSCRIPTEN__
-    SaveGame_WebHost();
-#endif
-#if SM_TEST_AIDS
-    TestAids_Tick();
-#endif
     // Global timer, used to keep various objects in sync
     // This timer is reset every time a stage is loaded
     ++Zone->timer;
@@ -320,10 +313,6 @@ void Zone_StageLoad(void)
     }
 
     Zone->sfxFail = RSDK.GetSfx("Stage/Fail.wav");
-
-#if MANIA_USE_PLUS
-    SaveGame_TrackResumePoint(); // sonicmania-mobile: saves resume at act 2 / act 3
-#endif
 }
 
 int32 Zone_GetZoneID(void)
@@ -355,7 +344,7 @@ int32 Zone_GetZoneID(void)
     if (RSDK.CheckSceneFolder("ERZ"))
         return ZONE_ERZ;
 #if MANIA_USE_PLUS
-    if (RSDK.CheckSceneFolder("AIZ") && isEncoreLevels()) // sonicmania-mobile (#37)
+    if (RSDK.CheckSceneFolder("AIZ") && globals->gameMode == MODE_ENCORE)
         return ZONE_AIZ;
 #endif
     return ZONE_INVALID;

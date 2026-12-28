@@ -86,9 +86,6 @@ void HUD_Draw(void)
     Vector2 drawPos;
     Vector2 scorePos, timePos, ringPos, lifePos;
 
-    if (globals->gameMode != MODE_COMPETITION)
-        self->lifePos.y = TO_FIXED(ScreenInfo->size.y - 12); // sonicmania-mobile: the zoom changes the height mid-level
-
     scorePos.x = self->scorePos.x;
     scorePos.y = self->scorePos.y;
     timePos.x  = self->timePos.x;
@@ -195,16 +192,6 @@ void HUD_Draw(void)
             HUD_DrawNumbersHyperRing(&drawPos, player->rings);
         else
             HUD_DrawNumbersBase10(&drawPos, player->rings, 0);
-    }
-
-    // sonicmania-mobile: the shield in the pocket, under the rings, as it looks in its box
-    if (globals->pocketShield && Player_PocketOn() && ItemBox) {
-        Animator pocketAnimator;
-        memset(&pocketAnimator, 0, sizeof(pocketAnimator));
-        RSDK.SetSpriteAnimation(ItemBox->aniFrames, 2, &pocketAnimator, true, globals->pocketShield);
-        drawPos.x = ringPos.x + TO_FIXED(8);
-        drawPos.y = ringPos.y + TO_FIXED(27);
-        RSDK.DrawSprite(&pocketAnimator, &drawPos, true);
     }
 
     if (RSDK_GET_ENTITY(SLOT_PLAYER1, Player)->classID == DebugMode->classID) {
@@ -473,9 +460,7 @@ void HUD_Create(void *data)
         RSDK.SetSpriteAnimation(HUD->aniFrames, 9, &self->hyperNumbersAnimator, true, 0);
         RSDK.SetSpriteAnimation(HUD->aniFrames, 2, &self->lifeIconAnimator, true, 0);
 #if MANIA_USE_PLUS
-        // sonicmania-mobile (#37/#38): the free / Encore swap on Mania levels shows Encore's swap marker too
-        RSDK.SetSpriteAnimation(HUD->aniFrames, globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle != SWAPSTYLE_NONE) ? 13 : 8,
-                                &self->playerIDAnimator, true, 0);
+        RSDK.SetSpriteAnimation(HUD->aniFrames, globals->gameMode == MODE_ENCORE ? 13 : 8, &self->playerIDAnimator, true, 0);
         RSDK.SetSpriteAnimation(HUD->aniFrames, 10, &self->thumbsUpIconAnimator, true, 2);
         RSDK.SetSpriteAnimation(HUD->aniFrames, 10, &self->replayClapAnimator, true, 1);
 #else

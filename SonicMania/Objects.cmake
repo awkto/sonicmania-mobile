@@ -4,7 +4,6 @@ set(GENERATED_SOURCES
 	${GAME_NAME}/Objects/Helpers/GameProgress.c
 	${GAME_NAME}/Objects/Helpers/LogHelpers.c
 	${GAME_NAME}/Objects/Helpers/TimeAttackData.c
-	${GAME_NAME}/Objects/Helpers/TestAids.c
 	${GAME_NAME}/Objects/Helpers/ColorHelpers.c
 	${GAME_NAME}/Objects/Helpers/ReplayDB.c
 	${GAME_NAME}/Objects/Helpers/PlayerProbe.c

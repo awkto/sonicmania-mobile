@@ -63,9 +63,6 @@ void GlobalVariables_InitCB(GlobalVariables *globals)
     globals->characterFlags = ID_SONIC | ID_TAILS | ID_KNUCKLES | ID_MIGHTY | ID_RAY;
 
     globals->superMusicEnabled = true;
-#if SM_TEST_AIDS
-    TestAids_InitGlobals(globals);
-#endif
 #endif
 }
 #endif

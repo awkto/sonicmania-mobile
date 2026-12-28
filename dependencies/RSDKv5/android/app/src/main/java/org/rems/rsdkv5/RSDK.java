@@ -93,7 +93,6 @@ public class RSDK extends GameActivity {
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
         baseDir = Prefs.gameDir(this);
-        Prefs.applyZoom(this);
         if (!Prefs.hasData(this)) {
             // launched without data (e.g. from recents) -> go through the launcher
             startActivity(new Intent(this, Launcher.class));
@@ -153,8 +152,6 @@ public class RSDK extends GameActivity {
                     LinearLayout.LayoutParams.WRAP_CONTENT));
 
             touchControls = new TouchControlsView(this, false, openSettings);
-            touchControls.setOpenMap(this::openMap);
-            touchControls.setZoom(Prefs.zoom(this), this::cycleZoom);
             root.addView(touchControls, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
             this.setContentView(root);
@@ -182,8 +179,6 @@ public class RSDK extends GameActivity {
             frameLayout.addView(this.mSurfaceView);
             frameLayout.addView(loadingIcon);
             touchControls = new TouchControlsView(this, true, openSettings);
-            touchControls.setOpenMap(this::openMap);
-            touchControls.setZoom(Prefs.zoom(this), this::cycleZoom);
             frameLayout.addView(touchControls);
             this.setContentView(frameLayout);
             frameLayout.requestFocus();
@@ -230,44 +225,10 @@ public class RSDK extends GameActivity {
         }
     };
 
-    // portrait touch menus (#9): a map button in the top corner opens the level maps (every act)
-    private android.widget.TextView menuMapButton;
-
-    private void showMenuMapButton(boolean on) {
-        if (on && menuMapButton == null) {
-            android.widget.TextView b = new android.widget.TextView(this);
-            b.setText("MAP");
-            b.setTextColor(0xFFFFFFFF);
-            b.setTextSize(12);
-            b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            b.setGravity(android.view.Gravity.CENTER);
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0xB0202030);
-            bg.setCornerRadius(dpx(18));
-            bg.setStroke(dpx(1), 0x80FFFFFF);
-            b.setBackground(bg);
-            b.setOnClickListener(v -> openMap());
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dpx(56), dpx(36), android.view.Gravity.TOP | android.view.Gravity.END);
-            ((android.view.ViewGroup) getWindow().getDecorView()).addView(b, lp);
-            b.setOnApplyWindowInsetsListener((v, insets) -> {
-                int top = insets.getSystemWindowInsetTop();
-                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
-                p.topMargin = top + dpx(6);
-                p.rightMargin = dpx(8);
-                v.setLayoutParams(p);
-                return insets;
-            });
-            b.requestApplyInsets();
-            menuMapButton = b;
-        }
-        if (menuMapButton != null)
-            menuMapButton.setVisibility(on ? View.VISIBLE : View.GONE);
-    }
 
     private int dpx(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     private void setMenuMode(int state) {
-        showMenuMapButton(state == SCREEN_MENU && gameFrame != null);
         if (state == SCREEN_INTRO && screenState != SCREEN_INTRO && backdrop != null)
             backdrop.startFade();
         screenState = state;
@@ -314,19 +275,8 @@ public class RSDK extends GameActivity {
         hideSystemUI();
         if (touchControls != null)
             touchControls.reloadPrefs();
-        if (touchControls != null)
-            touchControls.setZoom(Prefs.zoom(this), this::cycleZoom);
         if (backdrop != null)
             backdrop.setStyle(Prefs.introBackdrop(this)); // changed in settings
-        try {
-            nativeSetZoom(Prefs.zoomLines(Prefs.zoom(this))); // zoom changed in settings -> apply now
-            nativeSetLooseCamera(Prefs.looseCamera(this) ? 1 : 0);
-            nativeSetJumpVolume(Prefs.jumpVolume(this));
-            nativeSetPocket(Prefs.pocket(this));
-        } catch (UnsatisfiedLinkError e) {
-            // engine library not loaded yet (first start); Settings.ini already has the zoom
-        }
-        Prefs.applyZoom(this); // keep Settings.ini in step for the next start
         super.onResume();
     }
 
@@ -394,74 +344,11 @@ public class RSDK extends GameActivity {
     public static native byte[] nativeLoadFile(String file);
     public static native void nativeOnTouch(int fingerID, int action, float x, float y);
     public static native void nativeSetTouchPad(int mask);
-    public static native void nativeSetGameSpeed(int speed);
-    /** zoom button on the touch controls: next level, applied live and saved */
-    private void cycleZoom() {
-        int z = (Prefs.zoom(this) + 1) % 3;
-        Prefs.get(this).edit().putInt("zoom", z).apply();
-        try { nativeSetZoom(Prefs.zoomLines(z)); } catch (UnsatisfiedLinkError ignored) {}
-        Prefs.applyZoom(this);
-        if (touchControls != null) touchControls.setZoom(z, this::cycleZoom);
-    }
-
-    public static native void nativeSetZoom(int lines);
-    public static native void nativeSetPocket(int mode); // the pocket for a second shield: 0 off, 1 same zone, 2 all zones
-    public static native int nativePocketHeld();         // the shield in it: 0 none, 1 blue, 2 bubble, 3 fire, 4 lightning
-    public static native void nativeUsePocket();
-    public static native void nativeSetLooseCamera(int on);
-    /** jump sound volume in percent (100 = the game's own), live */
-    public static native void nativeSetJumpVolume(int percent);
-    /** global music / sound effect volume in percent (0-100), live; the jump volume sits on top of the sound effect volume */
-    public static native void nativeSetMusicVolume(int percent);
-    /** the live collected chaos emeralds, bit i = emerald i (the active save, or the no-save game) */
-    public static native int nativeGetEmeralds();
-    /** sidekick flight assist off (the AI Tails does not fly or carry), live mid-act; the stock fly-in return stays */
-    public static native void nativeSetNoFlightAssist(boolean on);
-    public static native void nativeSetSfxVolume(int percent);
     public static native void nativeSetMenuScreen(int w, int h);
     public static native int nativeMenuActive(); // 0 level, 1 menu, 2 logos / title, 3 title video
     public static native boolean nativeInLevel();
-    public static native boolean nativeMenuTouch(); // the menu or title scene is up (landscape: taps off the controls go to it)
-    public static native boolean nativeMapPause(boolean pause);
-    public static native String nativeMapInfo();
-    public static native void nativeMapRender(int layer, int px, int py, int w, int h, int shift, int[] out);
-    public static native boolean nativeMapSprite(int slot, int[] out, int[] meta);
-    public static native void nativeMapBackdrop(int camX, int camY, int w, int h, int[] out);
-    public static native void nativeMapPlayer(int[] out);
-    public static native boolean nativeMapAvailable();
-    // level maps from the menus (#9): every act, loaded frozen one at a time, then back to the menu
-    public static native String nativeMapScenes();
-    public static native void nativeMapLoad(int category, int pos);
-    public static native int nativeMapStatus(); // 1 = the act is loaded and parked
-    public static native void nativeMapCurrent(int[] out); // {category, pos} of the running scene
-    public static native void nativeMapReturn(int category, int pos);
-
-    // ---- in-game map overlay
-    private MapOverlayView mapOverlay;
-
-    private void openMap() {
-        if (mapOverlay != null)
-            return;
-        if (touchControls != null)
-            touchControls.release();
-        // in an act: its map; in the menus (#9): browse every act's map, back to the menu on close
-        boolean inAct = false;
-        try { inAct = nativeMapAvailable(); } catch (UnsatisfiedLinkError ignored) {}
-        mapOverlay = new MapOverlayView(this, () -> mapOverlay = null, !inAct);
-        ((android.view.ViewGroup) getWindow().getDecorView()).addView(mapOverlay,
-                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        mapOverlay.requestFocus();
-        mapOverlay.requestApplyInsets();
-    }
-
-    // Back closes the map. GameActivity forwards keys to native code first, so catch it here.
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-        if (mapOverlay != null && e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
-            if (e.getAction() == android.view.KeyEvent.ACTION_UP)
-                mapOverlay.close();
-            return true;
-        }
         if (e.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP)
                 menuBack();
@@ -472,10 +359,6 @@ public class RSDK extends GameActivity {
 
     @Override
     public void onBackPressed() {
-        if (mapOverlay != null) {
-            mapOverlay.close();
-            return;
-        }
         menuBack();
     }
 

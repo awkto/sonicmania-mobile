@@ -21,7 +21,6 @@ void CreditsSetup_StaticUpdate(void)
         EntityFXFade *fade = CreditsSetup->fxFade;
 
         if (!CreditsSetup->skipped) {
-            RSDK.SetVideoSetting(SM_VIDEOSETTING_SKIP, SM_SKIP_CREDITS); // sonicmania-mobile: the host's skip button
             // Check if we should play the next track
             if (!RSDK.ChannelActive(0))
                 Music_PlayTrack(++CreditsSetup->creditsTrack);
@@ -47,9 +46,9 @@ void CreditsSetup_StaticUpdate(void)
                     RSDK.SetScene("Presentation", "Menu");
                 }
                 else if (SaveGame_GetSaveRAM()->collectedEmeralds < 0b01111111) {
-                    isEncoreLevels() ? RSDK.SetScene("Cutscenes", "Try Again Encore") : RSDK.SetScene("Cutscenes", "Try Again");
+                    globals->gameMode == MODE_ENCORE ? RSDK.SetScene("Cutscenes", "Try Again Encore") : RSDK.SetScene("Cutscenes", "Try Again");
                 }
-                else if (isEncoreLevels()) { // sonicmania-mobile (#37)
+                else if (globals->gameMode == MODE_ENCORE) {
                     RSDK.SetScene("Cutscenes", "Mirage Saloon Encore End");
                 }
                 else {

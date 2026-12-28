@@ -18,50 +18,10 @@ uint8 RenderDevice::lastTextureFormat = -1;
 
 #define NORMALIZE(val, minVal, maxVal) ((float)(val) - (float)(minVal)) / ((float)(maxVal) - (float)(minVal))
 
-#if SM_DESKTOP
-// sonicmania-mobile: desktop hotkeys (see Scene.hpp). The window title shows the current view settings.
-static void SM_DeskTitle()
-{
-    char title[0x100];
-    sprintf_s(title, sizeof(title), "%s  |  zoom %d  |  %s%s  |  Z zoom, W aspect, L camera, Tab fast-forward", gameVerInfo.gameTitle,
-              smDeskZoom, smDeskWide ? "16:9" : "4:3", smLooseCamera ? "  |  loose camera" : "");
-    SDL_SetWindowTitle(RenderDevice::window, title);
-}
-static void SM_DeskApply(bool32 resizeWindow)
-{
-    static const int32 steps[3] = { 240, 288, 352 };
-    int32 baseW                 = smDeskWide ? DEFAULT_PIXWIDTH : 320;
-    SM_SetAspect(baseW);
-    SM_SetZoom(steps[smDeskZoom]);
-    if (resizeWindow && videoSettings.windowed) {
-        int32 w = 0, h = 0;
-        SDL_GetWindowSize(RenderDevice::window, &w, &h);
-        w = baseW * h / SCREEN_YSIZE;
-        SDL_SetWindowSize(RenderDevice::window, w, h);
-        videoSettings.windowWidth  = w;
-        videoSettings.windowHeight = h;
-    }
-    SM_DeskTitle();
-}
-#endif
-
-void RenderDevice::SetWindowTitle()
-{
-#if SM_DESKTOP
-    SM_DeskTitle();
-#else
-    SDL_SetWindowTitle(window, gameVerInfo.gameTitle);
-#endif
-}
-
 bool RenderDevice::Init()
 {
     const char *gameTitle = gameVerInfo.gameTitle;
 
-#ifdef __EMSCRIPTEN__
-    // sonicmania-mobile: the main loop yields to the browser itself (rAF); SDL must not emscripten_sleep in SwapWindow
-    SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
-#endif
     SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
 
     uint8 flags = 0;
@@ -113,9 +73,6 @@ bool RenderDevice::Init()
         return false;
 
     InitInputDevices();
-#if SM_DESKTOP
-    SM_DeskApply(false);
-#endif
     return true;
 }
 
@@ -128,7 +85,7 @@ void RenderDevice::CopyFrameBuffer()
         SDL_LockTexture(screenTexture[s], NULL, (void **)&pixels, &pitch);
 
         uint16 *frameBuffer = screens[s].frameBuffer;
-        for (int32 y = 0; y < screens[s].size.y; ++y) {
+        for (int32 y = 0; y < SCREEN_YSIZE; ++y) {
             memcpy(pixels, frameBuffer, screens[s].size.x * sizeof(uint16));
             frameBuffer += screens[s].pitch;
             pixels += pitch / sizeof(uint16);
@@ -460,7 +417,7 @@ void RenderDevice::InitVertexBuffer()
     for (int32 v = 0; v < vertCount; ++v) {
         RenderVertex *vertex = &vertBuffer[v];
         vertex->pos.x        = NORMALIZE(vertex->pos.x, -1.0, 1.0) * videoSettings.pixWidth;
-        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * videoSettings.pixHeight;
+        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * SCREEN_YSIZE;
 
         if (vertex->tex.x)
             vertex->tex.x = screens[0].size.x * (1.0 / textureSize.x);
@@ -473,7 +430,7 @@ void RenderDevice::InitVertexBuffer()
     for (int32 v = 0; v < 6; ++v) {
         RenderVertex *vertex = &vertBuffer[vertCount + v];
         vertex->pos.x        = NORMALIZE(vertex->pos.x, -1.0, 1.0) * videoSettings.pixWidth;
-        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * videoSettings.pixHeight;
+        vertex->pos.y        = (1.0 - NORMALIZE(vertex->pos.y, -1.0, 1.0)) * SCREEN_YSIZE;
 
         // Set the texture to fill the entire screen with all 1024x512 pixels
         if (vertex->tex.x)
@@ -552,11 +509,11 @@ bool RenderDevice::InitGraphicsAPI()
     pixelSize.x = screens[0].size.x;
     pixelSize.y = screens[0].size.y;
 
-    SDL_RenderSetLogicalSize(renderer, videoSettings.pixWidth, videoSettings.pixHeight);
+    SDL_RenderSetLogicalSize(renderer, videoSettings.pixWidth, SCREEN_YSIZE);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 
 #if !RETRO_USE_ORIGINAL_CODE
-    if (false) { // sonicmania-mobile: zoom and portrait menus change the size at runtime, keep room for SCREEN_LINES_MAX lines
+    if (screenWidth <= 512 && maxPixHeight <= 256) {
 #else
     if (maxPixHeight <= 256) {
 #endif
@@ -565,7 +522,7 @@ bool RenderDevice::InitGraphicsAPI()
     }
     else {
         textureSize.x = 1024.0;
-        textureSize.y = SCREEN_LINES_MAX > 512 ? 1024.0 : 512.0;
+        textureSize.y = 512.0;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     for (int32 s = 0; s < SCREEN_COUNT; ++s) {
@@ -589,27 +546,8 @@ bool RenderDevice::InitGraphicsAPI()
     videoSettings.viewportY = 0;
     videoSettings.viewportW = 1.0 / viewSize.x;
     videoSettings.viewportH = 1.0 / viewSize.y;
-    SM_UpdateViewport();
 
     return true;
-}
-
-// sonicmania-mobile: where the game picture sits in the window (SDL letterboxes the logical size), so mouse and
-// touch positions map onto the screen correctly after the window or the screen size changes (zoom, portrait menus)
-void RSDK::SM_UpdateViewport()
-{
-    int32 ww = 0, wh = 0;
-    if (!RenderDevice::window)
-        return;
-    SDL_GetWindowSize(RenderDevice::window, &ww, &wh);
-    if (ww <= 0 || wh <= 0 || videoSettings.pixWidth <= 0 || videoSettings.pixHeight <= 0)
-        return;
-    float scale = MIN(ww / (float)videoSettings.pixWidth, wh / (float)videoSettings.pixHeight);
-    float vw = videoSettings.pixWidth * scale, vh = videoSettings.pixHeight * scale;
-    videoSettings.viewportX = (ww - vw) * 0.5f;
-    videoSettings.viewportY = (wh - vh) * 0.5f;
-    videoSettings.viewportW = 1.0f / vw;
-    videoSettings.viewportH = 1.0f / vh;
 }
 
 void RenderDevice::LoadShader(const char *fileName, bool32 linear) { PrintLog(PRINT_NORMAL, "This render device does not support shaders!"); }
@@ -667,7 +605,7 @@ bool RenderDevice::SetupRendering()
     if (!InitGraphicsAPI() || !InitShaders())
         return false;
 
-    int32 size = SCREEN_XMAX; // sonicmania-mobile: indexed by x and by y (taller screens)
+    int32 size = videoSettings.pixWidth >= SCREEN_YSIZE ? videoSettings.pixWidth : SCREEN_YSIZE;
     scanlines  = (ScanlineInfo *)malloc(size * sizeof(ScanlineInfo));
     memset(scanlines, 0, size * sizeof(ScanlineInfo));
 
@@ -768,8 +706,6 @@ void RenderDevice::ProcessEvent(SDL_Event event)
 
                 case SDL_WINDOWEVENT_CLOSE: isRunning = false; break;
 
-                case SDL_WINDOWEVENT_SIZE_CHANGED: SM_UpdateViewport(); break; // sonicmania-mobile
-
                 case SDL_WINDOWEVENT_FOCUS_GAINED:
 #if RETRO_REV02
                     SKU::userCore->focusState = 0;
@@ -867,11 +803,8 @@ void RenderDevice::ProcessEvent(SDL_Event event)
                 SDL_Finger *finger = SDL_GetTouchFinger(event.tfinger.touchId, i);
                 if (finger) {
                     touchInfo.down[touchInfo.count] = true;
-                    // sonicmania-mobile: finger positions are relative to the window; map them onto the (letterboxed) screen
-                    int32 ww = 0, wh = 0;
-                    SDL_GetWindowSize(window, &ww, &wh);
-                    touchInfo.x[touchInfo.count] = (finger->x * ww - videoSettings.viewportX) * videoSettings.viewportW;
-                    touchInfo.y[touchInfo.count] = (finger->y * wh - videoSettings.viewportY) * videoSettings.viewportH;
+                    touchInfo.x[touchInfo.count]    = finger->x;
+                    touchInfo.y[touchInfo.count]    = finger->y;
                     touchInfo.count++;
                 }
             }
@@ -881,39 +814,6 @@ void RenderDevice::ProcessEvent(SDL_Event event)
         case SDL_KEYDOWN:
 #if !RETRO_REV02
             ++RSDK::SKU::buttonDownCount;
-#endif
-#if SM_DESKTOP
-            if (!(event.key.keysym.mod & (KMOD_CTRL | KMOD_ALT))) {
-                bool32 handled = true;
-                switch (event.key.keysym.scancode) {
-                    default: handled = false; break;
-                    case SDL_SCANCODE_TAB:
-                    case SDL_SCANCODE_F: engine.gameSpeed = engine.fastForwardSpeed; break;
-                    case SDL_SCANCODE_Z:
-                        if (!event.key.repeat) {
-                            smDeskZoom = (smDeskZoom + 1) % 3;
-                            SM_DeskApply(false);
-                            SaveSettingsINI(true);
-                        }
-                        break;
-                    case SDL_SCANCODE_V: // not W: W is the game's Y button (swap)
-                        if (!event.key.repeat) {
-                            smDeskWide ^= 1;
-                            SM_DeskApply(true);
-                            SaveSettingsINI(true);
-                        }
-                        break;
-                    case SDL_SCANCODE_L:
-                        if (!event.key.repeat) {
-                            SM_SetLooseCamera(!smLooseCamera);
-                            SM_DeskTitle();
-                            SaveSettingsINI(true);
-                        }
-                        break;
-                }
-                if (handled)
-                    break; // hotkeys don't reach the game
-            }
 #endif
             switch (event.key.keysym.scancode) {
                 case SDL_SCANCODE_RETURN:
@@ -1127,10 +1027,6 @@ void RenderDevice::ProcessEvent(SDL_Event event)
                     break;
 #endif
                 case SDL_SCANCODE_BACKSPACE: engine.gameSpeed = 1; break;
-#if SM_DESKTOP
-                case SDL_SCANCODE_TAB:
-                case SDL_SCANCODE_F: engine.gameSpeed = 1; break;
-#endif
             }
             break;
 

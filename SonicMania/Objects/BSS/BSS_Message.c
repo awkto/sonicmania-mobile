@@ -162,13 +162,6 @@ void BSS_Message_State_WaitPerfect(void)
 {
     RSDK_THIS(BSS_Message);
 
-    // sonicmania-mobile: a button press or a tap on the picture skips the PERFECT wait
-    static int32 touchPrev = 0;
-    bool32 tap = TouchInfo->count && !touchPrev;
-    touchPrev  = TouchInfo->count;
-    if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyStart.press || tap)
-        self->timer = 179;
-
     if (++self->timer >= 180) {
         self->timer = 0;
         self->state = BSS_Message_State_MsgFinished;
@@ -241,7 +234,7 @@ void BSS_Message_State_LoadPrevScene(void)
 
         SaveRAM *saveRAM = SaveGame_GetSaveRAM();
 #if MANIA_USE_PLUS
-        if (isEncoreLevels()) // sonicmania-mobile (#37)
+        if (globals->gameMode == MODE_ENCORE)
             RSDK.SetScene("Encore Mode", "");
         else
 #endif

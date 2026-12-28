@@ -29,8 +29,6 @@ public class SettingsActivity extends AppCompatActivity {
     private TextView dataStatus;
     private ProgressBar progress;
     private boolean startedPortrait;
-    private int startedZoom;
-    private boolean startedPlus;
     private boolean startedClassic;
     private ActivityResultLauncher<String[]> picker;
 
@@ -42,8 +40,6 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         startedPortrait = Prefs.portrait(this);
-        startedZoom = Prefs.zoom(this);
-        startedPlus = Prefs.plus(this);
         startedClassic = Prefs.classicMenus(this);
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
 
@@ -69,46 +65,6 @@ public class SettingsActivity extends AppCompatActivity {
             updateRestartNote();
         });
         list.addView(orient);
-
-        note("Zoom (see more of the level around you, applies right away in levels)");
-        RadioGroup zoomGroup = new RadioGroup(this);
-        String[] zoomNames = { "Default (original)", "Zoom 1 (a bit further out)", "Zoom 2 (much further out)" };
-        for (int z = 0; z < 3; ++z)
-            zoomGroup.addView(radio(zoomNames[z], 200 + z));
-        zoomGroup.check(200 + startedZoom);
-        zoomGroup.setOnCheckedChangeListener((g, id) -> {
-            Prefs.get(this).edit().putInt("zoom", id - 200).apply();
-            updateRestartNote();
-        });
-        list.addView(zoomGroup);
-
-        SwitchCompat loose = new SwitchCompat(this);
-        loose.setText("Loose camera (screen moves less up and down, more when zoomed out)");
-        loose.setTextColor(Color.WHITE);
-        loose.setChecked(Prefs.looseCamera(this));
-        loose.setPadding(0, dp(10), 0, dp(10));
-        loose.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("looseCamera", on).apply());
-        list.addView(loose);
-
-        note("Pocket shield (a second shield from a box puts the first in your pocket; the POCKET button or a pad's right bumper swaps them)");
-        RadioGroup pocket = new RadioGroup(this);
-        String[] pocketNames = { "Off (original)", "Kept through the acts of a zone", "Kept in the next zones too" };
-        for (int i = 0; i < 3; ++i)
-            pocket.addView(radio(pocketNames[i], 400 + i));
-        pocket.check(400 + Prefs.pocket(this));
-        pocket.setOnCheckedChangeListener((g, id) -> Prefs.get(this).edit().putInt("pocketShield", id - 400).apply());
-        list.addView(pocket);
-
-        SwitchCompat plus = new SwitchCompat(this);
-        plus.setText("Plus content (Encore Mode, Mighty and Ray; needs Sonic Mania Plus)");
-        plus.setTextColor(Color.WHITE);
-        plus.setChecked(startedPlus);
-        plus.setPadding(0, dp(10), 0, dp(10));
-        plus.setOnCheckedChangeListener((b, on) -> {
-            Prefs.get(this).edit().putBoolean("plus", on).apply();
-            updateRestartNote();
-        });
-        list.addView(plus);
 
         SwitchCompat classic = new SwitchCompat(this);
         classic.setText("Classic menus (the original menus driven by the controls, instead of the full screen touch menus; portrait only)");
@@ -155,17 +111,6 @@ public class SettingsActivity extends AppCompatActivity {
         haptics.setOnCheckedChangeListener((b, on) -> Prefs.get(this).edit().putBoolean("haptics", on).apply());
         list.addView(haptics);
 
-        note("Fast-forward speed (the >> button)");
-        RadioGroup ff = new RadioGroup(this);
-        ff.setOrientation(RadioGroup.HORIZONTAL);
-        for (int sp = 2; sp <= 5; sp++) {
-            RadioButton r = radio(sp + "x", 100 + sp);
-            ff.addView(r);
-        }
-        ff.check(100 + Prefs.ffSpeed(this));
-        ff.setOnCheckedChangeListener((g, id) -> Prefs.get(this).edit().putInt("ffSpeed", id - 100).apply());
-        list.addView(ff);
-
         note("Landscape control opacity");
         SeekBar opacity = new SeekBar(this);
         opacity.setMax(100);
@@ -190,16 +135,16 @@ public class SettingsActivity extends AppCompatActivity {
 
         // --- about
         section("About");
-        note("Mania Mobile " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")");
+        note("Mania Mods " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")");
 
         list.addView(button("Back to game", v -> finish()));
         setContentView(scroll);
     }
 
     private void updateRestartNote() {
-        boolean changed = Prefs.portrait(this) != startedPortrait || Prefs.plus(this) != startedPlus
-                || Prefs.classicMenus(this) != startedClassic; // zoom applies right away
-        restartNote.setText(changed ? "Orientation, Plus and menu changes apply after a restart. Tap Restart now, then open the app again." : "");
+        boolean changed = Prefs.portrait(this) != startedPortrait
+                || Prefs.classicMenus(this) != startedClassic;
+        restartNote.setText(changed ? "Orientation and menu changes apply after a restart. Tap Restart now, then open the app again." : "");
         restartNote.setVisibility(changed ? View.VISIBLE : View.GONE);
         ((View) restartNote.getTag()).setVisibility(changed ? View.VISIBLE : View.GONE);
     }

@@ -213,109 +213,8 @@ JNIEXPORT void JNICALL jnifunc(nativeOnTouch, RSDK, jint finger, jint action, jf
 // sonicmania-mobile: button bitmask from the on-screen touch controls (see TouchPadButtons)
 JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask) { RSDK::SKU::touchPadMask = mask; }
 
-// sonicmania-mobile: in-game map overlay (MapOverlayView.java). The map_* functions live in
-// RSDK/Web/MapViewer.cpp; they must only run while the main loop is parked (nativeMapPause(true) == true).
-extern "C" {
-int web_map_pause(int32 pause);
-const char *web_map_info();
-void web_map_render(int32 layerID, int32 px, int32 py, int32 w, int32 h, uint32 *out);
-void web_map_render_mip(int32 layerID, int32 px, int32 py, int32 w, int32 h, int32 shift, uint32 *out);
-int web_map_sprite(int32 slot, uint32 *out, int32 *meta, int32 mode);
-void web_map_backdrop(int32 camX, int32 camY, int32 w, int32 h, uint32 *out);
-void web_map_player(int32 *out);
-int32 web_map_available();
-const char *web_map_scenes();
-void web_map_load(int32 category, int32 pos);
-int web_map_status();
-void web_map_current(int32 *out);
-void web_map_return(int32 category, int32 pos);
-}
-
-// RGBA (little-endian 0xAABBGGRR) -> Android ARGB (0xAARRGGBB)
-static void SwapRB(jint *px, int32 n)
-{
-    for (int32 i = 0; i < n; ++i) {
-        uint32 c = (uint32)px[i];
-        px[i]    = (jint)((c & 0xFF00FF00u) | ((c & 0xFFu) << 16) | ((c >> 16) & 0xFFu));
-    }
-}
-
-JNIEXPORT jboolean JNICALL jnifunc(nativeMapPause, RSDK, jboolean pause) { return web_map_pause(pause ? 1 : 0) ? JNI_TRUE : JNI_FALSE; }
-
-JNIEXPORT jstring JNICALL jnifuncN(nativeMapInfo, RSDK) { return env->NewStringUTF(web_map_info()); }
-
-JNIEXPORT void JNICALL jnifunc(nativeMapRender, RSDK, jint layer, jint px, jint py, jint w, jint h, jint shift, jintArray out)
-{
-    jint *buf = env->GetIntArrayElements(out, NULL);
-    if (shift <= 0)
-        web_map_render(layer, px, py, w, h, (uint32 *)buf);
-    else
-        web_map_render_mip(layer, px, py, w, h, shift, (uint32 *)buf);
-    SwapRB(buf, w * h);
-    env->ReleaseIntArrayElements(out, buf, 0);
-}
-
-JNIEXPORT jboolean JNICALL jnifunc(nativeMapSprite, RSDK, jint slot, jintArray out, jintArray meta)
-{
-    jint *buf = env->GetIntArrayElements(out, NULL);
-    jint *m   = env->GetIntArrayElements(meta, NULL);
-    int ok    = web_map_sprite(slot, (uint32 *)buf, (int32 *)m, 0);
-    if (ok)
-        SwapRB(buf, m[2] * m[3]);
-    env->ReleaseIntArrayElements(out, buf, 0);
-    env->ReleaseIntArrayElements(meta, m, 0);
-    return ok ? JNI_TRUE : JNI_FALSE;
-}
-
-JNIEXPORT void JNICALL jnifunc(nativeMapBackdrop, RSDK, jint camX, jint camY, jint w, jint h, jintArray out)
-{
-    jint *buf = env->GetIntArrayElements(out, NULL);
-    web_map_backdrop(camX, camY, w, h, (uint32 *)buf);
-    SwapRB(buf, w * h);
-    env->ReleaseIntArrayElements(out, buf, 0);
-}
-
-JNIEXPORT void JNICALL jnifunc(nativeMapPlayer, RSDK, jintArray out)
-{
-    jint *buf = env->GetIntArrayElements(out, NULL);
-    web_map_player((int32 *)buf);
-    env->ReleaseIntArrayElements(out, buf, 0);
-}
-
-JNIEXPORT jboolean JNICALL jnifuncN(nativeMapAvailable, RSDK) { return web_map_available() ? JNI_TRUE : JNI_FALSE; }
-
-// level maps from the menus: the scene list, load an act (the loop runs it a few frames, then parks it frozen:
-// nativeMapStatus() == 1), the scene before, and the way back to it
-JNIEXPORT jstring JNICALL jnifuncN(nativeMapScenes, RSDK) { return env->NewStringUTF(web_map_scenes()); }
-JNIEXPORT void JNICALL jnifunc(nativeMapLoad, RSDK, jint category, jint pos) { web_map_load(category, pos); }
-JNIEXPORT jint JNICALL jnifuncN(nativeMapStatus, RSDK) { return web_map_status(); }
-JNIEXPORT void JNICALL jnifunc(nativeMapCurrent, RSDK, jintArray out)
-{
-    jint *buf = env->GetIntArrayElements(out, NULL);
-    web_map_current((int32 *)buf);
-    env->ReleaseIntArrayElements(out, buf, 0);
-}
-JNIEXPORT void JNICALL jnifunc(nativeMapReturn, RSDK, jint category, jint pos) { web_map_return(category, pos); }
-
-// sonicmania-mobile: zoom changes apply right away (next engine frame)
-JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines) { RSDK::SM_SetZoom(lines); }
-// "Allow zoom out in boss fights" (SM_SetBossZoom): 1 allowed (the engine's default), 0 the level is held at 240 lines in a boss fight;
-// nativeBossZoomHeld: a boss fight runs and the zoom is held for it (a host hides its zoom button)
-JNIEXPORT void JNICALL jnifunc(nativeSetBossZoom, RSDK, jint allow) { RSDK::SM_SetBossZoom(allow); }
-JNIEXPORT jint JNICALL jnifuncN(nativeBossZoomHeld, RSDK) { return RSDK::SM_BossZoomHeld(); }
-JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on) { RSDK::SM_SetLooseCamera(on); }
-JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent) { RSDK::SM_SetJumpVolume(percent); }
-JNIEXPORT jint JNICALL jnifuncN(nativeGetEmeralds, RSDK) { return RSDK::smEmeralds; }
-JNIEXPORT void JNICALL jnifunc(nativeSetNoFlightAssist, RSDK, jboolean on) { RSDK::SM_SetNoFlightAssist(on ? 1 : 0); }
-JNIEXPORT void JNICALL jnifunc(nativeSetFlightCancel, RSDK, jboolean on) { RSDK::SM_SetFlightCancel(on ? 1 : 0); }
-// the pocket for a second shield: 0 off, 1 same zone, 2 all zones; what is in it (0 nothing, 1 blue, 2 bubble, 3 fire, 4 lightning); its button
-JNIEXPORT void JNICALL jnifunc(nativeSetPocket, RSDK, jint mode) { RSDK::SM_SetPocket(mode); }
-JNIEXPORT jint JNICALL jnifuncN(nativePocketHeld, RSDK) { return RSDK::smPocketHeld; }
-JNIEXPORT void JNICALL jnifuncN(nativeUsePocket, RSDK) { RSDK::SM_UsePocket(); }
-JNIEXPORT void JNICALL jnifunc(nativeSetMusicVolume, RSDK, jint percent) { RSDK::SM_SetMusicVolume(percent); }
-JNIEXPORT void JNICALL jnifunc(nativeSetSfxVolume, RSDK, jint percent) { RSDK::SM_SetSfxVolume(percent); }
 // sonicmania-mobile: portrait touch menus (w = 0: off); the activity polls nativeMenuActive to switch its layout
-JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h) { RSDK::SM_SetMenuScreen(w, h, 0, 0); }
+JNIEXPORT void JNICALL jnifunc(nativeSetMenuScreen, RSDK, jint w, jint h) { RSDK::SM_SetMenuScreen(w, h); }
 // 0 game, 1 menu, 2 intro (logos / title), 3 intro while a video plays (the shell restarts the backdrop fade)
 JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK)
 {
@@ -323,27 +222,7 @@ JNIEXPORT jint JNICALL jnifuncN(nativeMenuActive, RSDK)
         return 3;
     return RSDK::smMenuActive;
 }
-// sonicmania-mobile: the host shows the pause screen (Mania's own PauseMenu never opens from Start in a stage; see SM_SetHostPause)
-JNIEXPORT void JNICALL jnifunc(nativeSetHostPause, RSDK, jboolean on) { RSDK::SM_SetHostPause(on ? 1 : 0); }
-// a stage is running: an act, a special stage or a bonus stage (nativeInLevel: acts only)
-JNIEXPORT jboolean JNICALL jnifuncN(nativeInPlay, RSDK) { return RSDK::SM_InPlay() ? JNI_TRUE : JNI_FALSE; }
-// sonicmania-mobile: what Start would skip now (0 nothing, 1 a cutscene, 2 the act results, 3 the credits), for a skip button while the
-// host's pause takes Start; nativeSkip gives the game that one Start press (never the host pause)
-JNIEXPORT jint JNICALL jnifuncN(nativeSkipKind, RSDK) { return RSDK::SM_SkipKind(); }
-JNIEXPORT void JNICALL jnifuncN(nativeSkip, RSDK) { RSDK::SM_Skip(); }
 JNIEXPORT jboolean JNICALL jnifuncN(nativeInLevel, RSDK) { return RSDK::smInLevel ? JNI_TRUE : JNI_FALSE; }
-// sonicmania-mobile (#37): the menus (and the title screen) take the taps that miss the landscape on-screen controls
-JNIEXPORT jboolean JNICALL jnifuncN(nativeMenuTouch, RSDK)
-{
-    if (!RSDK::sceneInfo.listData || RSDK::sceneInfo.listPos < 0)
-        return JNI_FALSE;
-    const char *folder = RSDK::sceneInfo.listData[RSDK::sceneInfo.listPos].folder;
-    return !strcmp(folder, "Menu") || !strcmp(folder, "Title") ? JNI_TRUE : JNI_FALSE;
-}
-
-// sonicmania-mobile: fast-forward (1 = normal speed, N = N game updates per frame)
-JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed) { engine.gameSpeed = speed < 1 ? 1 : (speed > 8 ? 8 : speed); }
-
 JNIEXPORT jbyteArray JNICALL jnifunc(nativeLoadFile, RSDK, jstring file) {
     const char* path = env->GetStringUTFChars(file, NULL);
     FileInfo info;
@@ -604,4 +483,10 @@ bool AndroidKeyUpCallback(GameActivity *activity, const GameActivityKeyEvent *ev
         case AKEYCODE_DEL: engine.gameSpeed = 1; return true;
     }
     return false;
+}
+namespace RSDK {
+std::string AndroidModPath(const std::string &relative)
+{
+    return std::string(app->activity->internalDataPath) + "/game/" + relative;
+}
 }

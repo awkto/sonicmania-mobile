@@ -30,10 +30,6 @@ public class Launcher extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        if (Prefs.hasData(this)) {
-            startGame();
-            return;
-        }
 
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
         setContentView(buildUi());
@@ -51,14 +47,14 @@ public class Launcher extends AppCompatActivity {
         root.setBackgroundColor(Color.rgb(18, 18, 24));
 
         TextView title = new TextView(this);
-        title.setText("Mania Mobile");
+        title.setText("Mania Mods");
         title.setTextColor(Color.WHITE);
         title.setTextSize(26);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); after that the game starts directly.");
+        info.setText("Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); then choose Play.");
         info.setTextColor(Color.rgb(170, 170, 190));
         info.setTextSize(15);
         info.setGravity(Gravity.CENTER);
@@ -66,8 +62,8 @@ public class Launcher extends AppCompatActivity {
         root.addView(info);
 
         pick = new Button(this);
-        pick.setText("Locate Data.rsdk");
-        pick.setOnClickListener(v -> picker.launch(new String[] { "*/*" }));
+        pick.setText(Prefs.hasData(this) ? "Play" : "Locate Data.rsdk");
+        pick.setOnClickListener(v -> { if (Prefs.hasData(this)) startGame(); else picker.launch(new String[] { "*/*" }); });
         root.addView(pick, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -113,24 +109,8 @@ public class Launcher extends AppCompatActivity {
     }
 
     private void startGame() {
-        // asked once: Plus content needs Sonic Mania Plus; the answer is saved and can be changed in Settings
-        if (!Prefs.get(this).contains("plus")) {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Sonic Mania Plus content?")
-                .setMessage("Encore Mode, Mighty and Ray are part of Sonic Mania Plus. Turn them on only if you own Plus.\n\n"
-                            + "You can change this later in Settings.")
-                .setCancelable(false)
-                .setPositiveButton("I own Plus: turn on", (d, w) -> choosePlus(true))
-                .setNegativeButton("Without Plus", (d, w) -> choosePlus(false))
-                .show();
-            return;
-        }
         startActivity(new Intent(this, RSDK.class));
         finish();
     }
 
-    private void choosePlus(boolean on) {
-        Prefs.get(this).edit().putBoolean("plus", on).apply();
-        startGame();
-    }
 }

@@ -252,16 +252,12 @@ bool32 FBZ1Outro_Cutscene_PrepareFBZ2(EntityCutsceneSeq *host)
     MANIA_GET_PLAYER(player1, player2, camera);
 
     if (!host->timer) {
+        Zone->cameraBoundsL[0]      = 13568;
+        Zone->cameraBoundsL[1]      = 13568;
         Zone->cameraBoundsB[0]      = 2660;
         Zone->cameraBoundsB[0]      = 2660;
         Zone->playerBoundActiveL[0] = true;
     }
-
-    // sonicmania-mobile: the view has to reach the left bound to go on, but it stops at the right one (14080). A screen wider than the 512 px between
-    // them (a wide phone, or zoomed out) never got there: act 2 did not start. Every step, as the zoom can change
-    int32 boundsL          = MIN(13568, Zone->cameraBoundsR[0] - ScreenInfo->size.x);
-    Zone->cameraBoundsL[0] = boundsL;
-    Zone->cameraBoundsL[1] = boundsL;
 
     RSDK.SetSpriteAnimation(player1->aniFrames, ANI_IDLE, &player1->animator, false, 0);
     if (player2->classID == Player->classID)

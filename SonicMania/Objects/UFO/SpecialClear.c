@@ -9,20 +9,6 @@
 
 ObjectSpecialClear *SpecialClear;
 
-// sonicmania-mobile: a face button, start or a tap on the picture skips the results; once skipped, every
-// remaining step (text sliding in, emeralds dropping in, the tally, the waits) finishes right away
-static bool32 sm_scSkipTally = false;
-static bool32 sm_scSkipAll   = false;
-static int32 sm_scTouchPrev  = 0;
-static bool32 SM_SC_SkipPressed(void)
-{
-    bool32 tap     = TouchInfo->count && !sm_scTouchPrev;
-    sm_scTouchPrev = TouchInfo->count;
-    if (ControllerInfo->keyA.press || ControllerInfo->keyB.press || ControllerInfo->keyC.press || ControllerInfo->keyStart.press || tap)
-        sm_scSkipAll = true;
-    return sm_scSkipAll;
-}
-
 void SpecialClear_Update(void) {}
 
 void SpecialClear_LateUpdate(void)
@@ -235,9 +221,6 @@ void SpecialClear_Create(void *data)
     RSDK_THIS(SpecialClear);
 
     if (!SceneInfo->inEditor) {
-        sm_scSkipTally = false;
-        sm_scSkipAll   = false;
-        sm_scTouchPrev = TouchInfo->count;
         self->active    = ACTIVE_NORMAL;
         self->visible   = true;
         self->drawGroup = 14;
@@ -457,12 +440,6 @@ void SpecialClear_State_EnterText(void)
         self->messagePos2.x += 0x100000;
     }
 
-    if (SM_SC_SkipPressed()) { // sonicmania-mobile: text straight into place
-        self->messagePos1.x = 0;
-        self->messagePos2.x = 0;
-        self->timer         = 47;
-    }
-
     if (++self->timer == 48) {
         self->timer = 0;
         self->state = SpecialClear_State_AdjustText;
@@ -473,13 +450,8 @@ void SpecialClear_State_AdjustText(void)
 {
     RSDK_THIS(SpecialClear);
 
-    int32 steps = 1;
-    if (SM_SC_SkipPressed()) { // sonicmania-mobile: the rest of the move at once
-        steps       = 48 - self->timer;
-        self->timer = 47;
-    }
-    self->messagePos1.y -= 0x10000 * steps;
-    self->messagePos2.y -= 0x10000 * steps;
+    self->messagePos1.y -= 0x10000;
+    self->messagePos2.y -= 0x10000;
 
     if (++self->timer == 48) {
         self->timer = 0;
@@ -507,19 +479,6 @@ void SpecialClear_HandleEmeraldAppear(void)
 void SpecialClear_State_EnterBonuses(void)
 {
     RSDK_THIS(SpecialClear);
-
-    if (SM_SC_SkipPressed()) { // sonicmania-mobile: bonuses and emeralds straight into place
-        self->scoreBonusPos.x   = 0;
-        self->ringBonusPos.x    = 0;
-        self->perfectBonusPos.x = 0;
-        self->machBonusPos.x    = 0;
-        self->continuePos.x     = 0;
-        int32 stopPos           = self->messageType == SC_MSG_SPECIALCLEAR ? 0x680000 : 0x700000;
-        for (int32 i = 0; i < 7; ++i) {
-            self->emeraldPositions[i] = stopPos;
-            self->emeraldSpeeds[i]    = 0;
-        }
-    }
 
     if (self->scoreBonusPos.x > 0)
         self->scoreBonusPos.x -= 0x100000;
@@ -551,11 +510,6 @@ void SpecialClear_State_ScoreShownDelay(void)
 {
     RSDK_THIS(SpecialClear);
 
-    if (SM_SC_SkipPressed() && self->timer < 119) {
-        self->timer  = 119;
-        sm_scSkipTally = true;
-    }
-
     if (++self->timer == 120) {
         self->timer = 0;
         self->state = SpecialClear_State_TallyScore;
@@ -586,8 +540,7 @@ void SpecialClear_State_TallyScore(void)
         SpecialClear_GiveScoreBonus(100);
     }
 
-    if (sm_scSkipTally || SM_SC_SkipPressed()) {
-        sm_scSkipTally = false;
+    if (ControllerInfo->keyA.press || ControllerInfo->keyStart.press) {
         SpecialClear_GiveScoreBonus(self->machBonus + self->ringBonus + self->perfectBonus);
         self->ringBonus    = 0;
         self->perfectBonus = 0;
@@ -613,13 +566,6 @@ void SpecialClear_State_TallyScore(void)
 void SpecialClear_State_ShowTotalScore_Continues(void)
 {
     RSDK_THIS(SpecialClear);
-
-    if (SM_SC_SkipPressed()) {
-        if (self->timer < 119)
-            self->timer = 119;
-        else if (self->timer > 120 && self->timer < 359)
-            self->timer = 359;
-    }
 
     if (++self->timer == 120) {
         RSDK.PlaySfx(SpecialClear->sfxContinue, false, 0xFF);
@@ -662,9 +608,6 @@ void SpecialClear_State_ShowTotalScore_Continues(void)
 void SpecialClear_State_ShowTotalScore_NoContinues(void)
 {
     RSDK_THIS(SpecialClear);
-
-    if (SM_SC_SkipPressed() && self->timer < 119)
-        self->timer = 119;
 
     if (++self->timer == 120) {
         self->timer           = 0;
@@ -718,9 +661,6 @@ void SpecialClear_State_ShowSuperMessage(void)
 {
     RSDK_THIS(SpecialClear);
 
-    if (SM_SC_SkipPressed() && self->timer < 159)
-        self->timer = 159;
-
     if (++self->timer == 160) {
         self->timer    = 0;
         self->showFade = true;
@@ -746,7 +686,7 @@ void SpecialClear_State_ExitFadeOut(void)
         else {
             SaveRAM *saveRAM = SaveGame_GetSaveRAM();
 #if MANIA_USE_PLUS
-            if (isEncoreLevels()) // sonicmania-mobile (#37)
+            if (globals->gameMode == MODE_ENCORE)
                 RSDK.SetScene("Encore Mode", "");
             else
 #endif

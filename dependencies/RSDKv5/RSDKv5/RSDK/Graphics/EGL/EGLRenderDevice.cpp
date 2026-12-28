@@ -414,7 +414,7 @@ bool RenderDevice::InitGraphicsAPI()
     }
 
 #if !RETRO_USE_ORIGINAL_CODE
-    if (false) { // sonicmania-mobile: zoom and portrait menus change the size at runtime, keep room for SCREEN_LINES_MAX lines
+    if (false) { // sonicmania-mobile: portrait menus change the size at runtime, keep room for SCREEN_LINES_MAX lines
 #else
     if (maxPixHeight <= 256) {
 #endif
@@ -466,7 +466,7 @@ bool RenderDevice::InitGraphicsAPI()
     videoSettings.viewportH = 1.0 / viewSize.y;
     smViewportBase          = viewSize; // sonicmania-mobile: size of the picture for the start-up screen shape
     smViewportAspect        = pixAspect;
-    SM_ApplySceneZoom(); // sonicmania-mobile: surface re-created in a menu -> menu size (240 lines or the portrait menu)
+    SM_ApplyMenuScreen(); // sonicmania-mobile: surface re-created in a menu -> menu size (240 lines or the portrait menu)
 
     // PrintLog(PRINT_NORMAL, "%d %d %f %f %d %d %d %d %f %f", displayWidth[0], displayHeight[0], pixelSize.x, pixelSize.y, viewportPos.x,
     // viewportPos.y,

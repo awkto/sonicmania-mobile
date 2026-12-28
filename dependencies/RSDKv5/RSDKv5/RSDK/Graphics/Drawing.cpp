@@ -411,22 +411,9 @@ void RSDK::SetScreenSize(uint8 screenID, uint16 width, uint16 height)
     }
 }
 
-#ifdef __EMSCRIPTEN__
-void WebHost_Report(int32 id, int32 value); // Web/MapViewer.cpp
-int32 WebHost_TakeRestart();
-#endif
-
 int32 RSDK::GetVideoSetting(int32 id)
 {
     switch (id) {
-#ifdef __EMSCRIPTEN__
-        case 0x5C20: return WebHost_TakeRestart(); // sonicmania-mobile: the page asks for the level from its start
-#endif
-        case 0x5C01: return smLooseCamera; // sonicmania-mobile: loose vertical camera
-        case 0x5C09: return smPocket; // sonicmania-mobile: the pocket for a second shield
-        case 0x5C0A: return SM_TakePocketPress(); // sonicmania-mobile: the host's pocket button
-        case 0x5C07: return smFlightCancel; // sonicmania-mobile: Down + Jump ends Tails' flight
-        case 0x5C03: return smNoFlightAssist; // sonicmania-mobile: sidekick flight assist off (-1 = not set)
         case VIDEOSETTING_WINDOWED: return videoSettings.windowed;
         case VIDEOSETTING_BORDERED: return videoSettings.bordered;
         case VIDEOSETTING_EXCLUSIVEFS: return videoSettings.exclusiveFS;
@@ -464,20 +451,6 @@ void RSDK::SetVideoSetting(int32 id, int32 value)
 {
     bool32 boolVal = value;
     switch (id) {
-#ifdef __EMSCRIPTEN__
-        case 0x5C10: case 0x5C11: case 0x5C12: case 0x5C13: case 0x5C14: WebHost_Report(id - 0x5C10, value); return; // sonicmania-mobile
-#endif
-        case 0x5C04: smEmeralds = value; return; // sonicmania-mobile: the game's collected chaos emeralds
-        case 0x5C0A: smPocketHeld = value; return; // sonicmania-mobile: the shield in the pocket (0 none)
-        case 0x5C07: smFlightCancel = value ? 1 : 0; return; // sonicmania-mobile: flight cancel
-        case 0x5C08: smSwapStyle = value; return; // sonicmania-mobile: the swap style the running game plays under (SwapStyles)
-        case 0x5C06: SM_ReportBoss(value); return; // sonicmania-mobile: the boss music is on / off
-#if SM_TEST_AIDS
-        case 0x5C70: SM_TestShot(value); return;
-        case 0x5C71: SM_UsePocket(); return;
-#endif
-        case 0x5C05: SM_ReportSkip(value); return; // sonicmania-mobile: a live Start skip point (SM_SKIP_*)
-
         case VIDEOSETTING_WINDOWED:
             if (videoSettings.windowed != boolVal) {
                 videoSettings.windowed = boolVal;
@@ -2694,18 +2667,8 @@ void RSDK::DrawBlendedFace(Vector2 *vertices, uint32 *colors, int32 vertCount, i
     }
 }
 
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-extern bool32 webMapCapturing; // Web/MapViewer.cpp
-#endif
-
 void RSDK::DrawSprite(Animator *animator, Vector2 *position, bool32 screenRelative)
 {
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-    // map viewer sprite capture: skip additive glow/static overlays (e.g. item box screen shimmer);
-    // the black/white two-pass alpha recovery cannot represent additive ink and turns it black
-    if (webMapCapturing && sceneInfo.entity && sceneInfo.entity->inkEffect == INK_ADD)
-        return;
-#endif
     if (animator && animator->frames) {
         SpriteFrame *frame = &animator->frames[animator->frameID];
         Vector2 pos;

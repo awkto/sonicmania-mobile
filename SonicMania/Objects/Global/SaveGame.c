@@ -15,48 +15,6 @@ void SaveGame_LateUpdate(void) {}
 
 void SaveGame_StaticUpdate(void) {}
 
-// sonicmania-mobile: called every frame by Zone's static update (SaveGame's own has no static variables on Plus builds): tell the engine the collected chaos emeralds (bit i = emerald i) for the app (nativeGetEmeralds)
-void SaveGame_PublishEmeralds(void)
-{
-    int32 emeralds = 0;
-    if (globals->saveSlotID == NO_SAVE_SLOT)
-        emeralds = ((SaveRAM *)globals->noSaveSlot)->collectedEmeralds;
-    else if (SaveGame->saveRAM)
-        emeralds = SaveGame->saveRAM->collectedEmeralds;
-    RSDK.SetVideoSetting(0x5C04, emeralds & 0x7F);
-}
-
-#ifdef __EMSCRIPTEN__
-// sonicmania-mobile: for a page with menus of its own (web_host_state): what its HUD-less menus show, and "restart level"
-void SaveGame_WebHost(void)
-{
-    EntityPlayer *player = Player ? RSDK_GET_ENTITY(SLOT_PLAYER1, Player) : NULL;
-    if (player && player->classID == Player->classID) {
-        bool32 canSuper = player->superState < SUPERSTATE_SUPER && player->rings >= 50 && SaveGame->saveRAM && SaveGame_AllChaosEmeralds()
-                          && SceneInfo->timeEnabled;
-#if MANIA_USE_PLUS
-        if (canSuper && Player->canSuperCB)
-            canSuper = Player->canSuperCB(true);
-#endif
-        RSDK.SetVideoSetting(0x5C10, player->lives);
-        RSDK.SetVideoSetting(0x5C11, player->rings);
-        RSDK.SetVideoSetting(0x5C12, player->score);
-        RSDK.SetVideoSetting(0x5C13, player->characterID);
-        RSDK.SetVideoSetting(0x5C14, canSuper);
-    }
-
-    // as the pause menu's Restart: from the start of the act, not from the last star post
-    if (RSDK.GetVideoSetting(0x5C20) && isMainGameMode() && SceneInfo->timeEnabled) {
-        if (StarPost)
-            memset(StarPost->postIDs, 0, sizeof(StarPost->postIDs));
-        Music_Stop();
-        PauseMenu_StopSound();
-        globals->specialRingID = 0;
-        RSDK.LoadScene();
-    }
-}
-#endif
-
 void SaveGame_Draw(void) {}
 
 void SaveGame_Create(void *data) {}
@@ -71,23 +29,13 @@ void SaveGame_StageLoad(void)
 SaveRAM *SaveGame_GetSaveRAM(void) { return SaveGame->saveRAM; }
 
 #if MANIA_USE_PLUS
-// sonicmania-mobile (#42): Encore banks 0-2 are the records 10-12 of SaveData.bin as before; banks 3-7 live in a second file,
-// SaveDataEncore.bin (5 records of 0x400 bytes, the same record layout), so SaveData.bin keeps its size and format.
-static int32 saveRAMEncoreExt[0x100 * SAVEGAME_ENCORE_EXT_BANKS];
-static bool32 encoreExtFile = false; // SaveDataEncore.bin exists (it is written whenever it has data or existed)
-static int32 mainFileStatus = 0;     // result of the SaveData.bin step of a load / save, handed on to the second step
-
 int32 *SaveGame_GetDataPtr(int32 slot, bool32 encore)
 {
     if (slot == NO_SAVE_SLOT)
         return globals->noSaveSlot;
 
-    if (encore) {
-        int32 bank = slot % SAVEGAME_ENCORE_BANKS;
-        if (bank < SAVEGAME_ENCORE_MAIN_BANKS)
-            return &globals->saveRAM[0x100 * (bank + 10)];
-        return &saveRAMEncoreExt[0x100 * (bank - SAVEGAME_ENCORE_MAIN_BANKS)];
-    }
+    if (encore)
+        return &globals->saveRAM[0x100 * (slot % 3 + 10)];
     else
         return &globals->saveRAM[0x100 * (slot % 8)];
 }
@@ -109,7 +57,7 @@ void SaveGame_LoadSaveData(void)
         SaveGame->saveRAM = (SaveRAM *)globals->noSaveSlot;
     else
 #if MANIA_USE_PLUS
-        SaveGame->saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, isEncoreLevels()); // sonicmania-mobile (#37)
+        SaveGame->saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot, globals->gameMode == MODE_ENCORE);
 #else
         SaveGame->saveRAM = (SaveRAM *)SaveGame_GetDataPtr(slot);
 #endif
@@ -252,15 +200,6 @@ void SaveGame_LoadFile(void (*callback)(bool32 success))
 }
 
 #if MANIA_USE_PLUS
-// the Encore extension file is loaded after SaveData.bin; a missing file is an empty extension (the load buffer is cleared)
-static void SaveGame_LoadExtFile_CB(int32 status)
-{
-    encoreExtFile = status == STATUS_OK;
-    SaveGame_LoadFile_Finish(mainFileStatus);
-}
-#endif
-
-#if MANIA_USE_PLUS
 void SaveGame_SaveFile(void (*callback)(bool32 success))
 #else
 void SaveGame_SaveFile(void (*callback)(void))
@@ -279,7 +218,7 @@ void SaveGame_SaveFile(void (*callback)(void))
         SaveGame->saveEntityPtr = SceneInfo->entity;
         SaveGame->saveCallback  = callback;
 #if MANIA_USE_PLUS
-        API_SaveUserFile("SaveData.bin", globals->saveRAM, sizeof(globals->saveRAM), SaveGame_SaveMainFile_CB, false);
+        API_SaveUserFile("SaveData.bin", globals->saveRAM, sizeof(globals->saveRAM), SaveGame_SaveFile_CB, false);
 #else
         API_SaveUserFile("SaveData.bin", globals->saveRAM, sizeof(globals->saveRAM), SaveGame_SaveFile_CB);
 #endif
@@ -469,15 +408,6 @@ void SaveGame_ResetPlayerState(void)
 }
 void SaveGame_LoadFile_CB(int32 status)
 {
-#if MANIA_USE_PLUS
-    mainFileStatus = status;
-    memset(saveRAMEncoreExt, 0, sizeof(saveRAMEncoreExt));
-    API_LoadUserFile("SaveDataEncore.bin", saveRAMEncoreExt, sizeof(saveRAMEncoreExt), SaveGame_LoadExtFile_CB);
-}
-
-void SaveGame_LoadFile_Finish(int32 status)
-{
-#endif
     bool32 success = false;
 #if MANIA_USE_PLUS
     if (status == STATUS_OK || status == STATUS_NOTFOUND) {
@@ -511,28 +441,6 @@ void SaveGame_LoadFile_Finish(int32 status)
         SaveGame->loadEntityPtr = NULL;
     }
 }
-#if MANIA_USE_PLUS
-// SaveData.bin is written; then the Encore extension (only when it has data or the file exists), then the caller's callback
-static void SaveGame_SaveExtFile_CB(int32 status)
-{
-    encoreExtFile = encoreExtFile || status == STATUS_OK;
-    SaveGame_SaveFile_CB(mainFileStatus == STATUS_OK && status == STATUS_OK ? STATUS_OK : STATUS_ERROR);
-}
-
-void SaveGame_SaveMainFile_CB(int32 status)
-{
-    bool32 hasData = encoreExtFile;
-    for (int32 i = 0; !hasData && i < (int32)(sizeof(saveRAMEncoreExt) / sizeof(int32)); ++i) hasData = saveRAMEncoreExt[i] != 0;
-
-    if (!hasData) {
-        SaveGame_SaveFile_CB(status);
-        return;
-    }
-    mainFileStatus = status;
-    API_SaveUserFile("SaveDataEncore.bin", saveRAMEncoreExt, sizeof(saveRAMEncoreExt), SaveGame_SaveExtFile_CB, false);
-}
-#endif
-
 void SaveGame_SaveFile_CB(int32 status)
 {
     if (SaveGame->saveCallback) {
@@ -593,149 +501,3 @@ void SaveGame_EditorLoad(void) {}
 #endif
 
 void SaveGame_Serialize(void) {}
-
-#if MANIA_USE_PLUS
-// sonicmania-mobile: remember which act of the current zone the player is in, so a save resumes
-// there instead of always at act 1. Called from Zone_StageLoad for every gameplay scene.
-static int32 SaveGame_ResumeBase(int32 zoneID, bool32 encore)
-{
-    return encore ? TimeAttackData_GetEncoreListPos(zoneID, ACT_1, CHAR_SONIC) : TimeAttackData_GetManiaListPos(zoneID, ACT_1, CHAR_SONIC);
-}
-
-void SaveGame_TrackResumePoint(void)
-{
-    if (!isMainGameMode() || globals->saveSlotID == NO_SAVE_SLOT || globals->saveLoaded != STATUS_OK)
-        return;
-
-    int32 zoneID = Zone_GetZoneID();
-    if (zoneID < ZONE_GHZ || zoneID > ZONE_TMZ)
-        return;
-
-    SaveRAM *saveRAM = SaveGame_GetSaveRAM();
-    if (!saveRAM || saveRAM->saveState == SAVEGAME_COMPLETE || saveRAM->zoneID != zoneID)
-        return;
-
-    bool32 encore = isEncoreLevels();
-
-    // scene index inside the "Mania Mode" / "Encore Mode" category (the menu adds it to the category start)
-    uint16 listPos  = SceneInfo->listPos;
-    uint8 category  = SceneInfo->activeCategory;
-    RSDK.SetScene(encore ? "Encore Mode" : "Mania Mode", "");
-    bool32 inList   = SceneInfo->activeCategory == category && listPos >= SceneInfo->listPos;
-    int32 index     = listPos - SceneInfo->listPos;
-    SceneInfo->listPos        = listPos;
-    SceneInfo->activeCategory = category;
-    if (!inList)
-        return;
-
-    int32 base = SaveGame_ResumeBase(zoneID, encore);
-    if (index < base || index > base + 3)
-        return;
-
-    int32 marker = SAVEGAME_RESUME_PACK(zoneID, index);
-    int32 setup  = saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT];
-    SaveGame_StoreSetup(saveRAM);
-    if (saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] != marker || saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] != setup) {
-        saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT] = marker;
-        LogHelpers_Print("sonicmania-mobile: resume point zone %d scene %d", zoneID, index);
-        SaveGame_SaveFile(NULL);
-    }
-}
-
-// returns the scene index (relative to the category start) to resume this zone at, or -1 for the usual act 1
-int32 SaveGame_GetResumeIndex(SaveRAM *saveRAM, int32 zoneID, bool32 encore, int32 characterID)
-{
-    UNUSED(characterID);
-    if (!saveRAM || zoneID < ZONE_GHZ || zoneID > ZONE_TMZ)
-        return -1;
-
-    int32 marker = saveRAM->zoneTimes[SAVEGAME_RESUME_SLOT];
-    if ((marker & 0xFF000000) != SAVEGAME_RESUME_MAGIC || ((marker >> 8) & 0xFF) != zoneID + 1)
-        return -1;
-
-    int32 index = marker & 0xFF;
-    int32 base  = SaveGame_ResumeBase(zoneID, encore);
-    if (index < base || index > base + 3)
-        return -1;
-    return index;
-}
-
-// sonicmania-mobile (#37): load the slot's play setup into the globals. Returns false (and leaves playerID alone)
-// for a save without one; the swap style then follows the mode's own rules.
-static bool32 SaveGame_ApplySetupInner(SaveRAM *saveRAM)
-{
-    globals->swapStyle    = globals->gameMode == MODE_ENCORE ? SWAPSTYLE_ENCORE : SWAPSTYLE_NONE;
-    globals->encoreLevels = false;
-    globals->swapPair     = 0;
-    if (!saveRAM)
-        return false;
-
-    int32 setup = saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT];
-    if (!SAVEGAME_SETUP_VALID(setup))
-        return false;
-
-    int32 lead  = SAVEGAME_SETUP_LEAD(setup);
-    int32 buddy = SAVEGAME_SETUP_BUDDY(setup);
-    if (buddy == lead)
-        buddy = ID_NONE;
-    globals->playerID     = lead | (buddy << 8);
-    globals->swapStyle    = SAVEGAME_SETUP_SWAP(setup);
-    globals->encoreLevels = SAVEGAME_SETUP_ENCORELV(setup);
-    if (globals->swapStyle > SWAPSTYLE_ENCORE || (globals->swapStyle != SWAPSTYLE_NONE && !buddy && globals->gameMode != MODE_ENCORE))
-        globals->swapStyle = SWAPSTYLE_NONE;
-    if (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE) {
-        // #38: Encore swapping between the two chosen characters on the Mania levels: no character pool
-        globals->swapPair       = globals->playerID;
-        globals->stock          = ID_NONE;
-        globals->characterFlags = 0;
-    }
-    return true;
-}
-
-// the swap style the game now plays under is told to the host too (SM_VIDEOSETTING_SWAP), whoever chose it: the app's setup word or the
-// game's own menu, so a host button that follows it (SWAP) is right on both starts
-bool32 SaveGame_ApplySetup(SaveRAM *saveRAM)
-{
-    bool32 valid = SaveGame_ApplySetupInner(saveRAM);
-    RSDK.SetVideoSetting(SM_VIDEOSETTING_SWAP, globals->swapStyle);
-    globals->pocketShield = SHIELD_NONE; // a game starts with an empty pocket
-    globals->pocketZone   = 0;
-    return valid;
-}
-
-// sonicmania-mobile (#39): a setup word from outside (direct start v2) corrected by the rules the menus allow: characters
-// that exist (Mighty and Ray need Plus), a buddy that differs from the lead, FREE swapping needs a buddy, and Encore
-// swapping is only for Encore mode. Returns the packed word for a game started in that mode (0 = no valid setup).
-int32 SaveGame_SanitizeSetup(int32 word, bool32 encoreMode, bool32 plus)
-{
-    if (!SAVEGAME_SETUP_VALID(word))
-        return 0;
-
-    int32 allowed = ID_SONIC | ID_TAILS | ID_KNUCKLES | (plus ? ID_MIGHTY | ID_RAY : 0);
-    int32 lead    = SAVEGAME_SETUP_LEAD(word);
-    int32 buddy   = SAVEGAME_SETUP_BUDDY(word);
-    int32 swap    = SAVEGAME_SETUP_SWAP(word);
-    if (!(lead & allowed) || (lead & (lead - 1)))
-        lead = ID_SONIC;
-    if (!(buddy & allowed) || (buddy & (buddy - 1)) || buddy == lead)
-        buddy = ID_NONE;
-    if (swap > SWAPSTYLE_ENCORE || (swap == SWAPSTYLE_FREE && !buddy) || (swap == SWAPSTYLE_ENCORE && !encoreMode))
-        swap = SWAPSTYLE_NONE;
-    return SAVEGAME_SETUP_PACK(lead, buddy, swap, encoreMode);
-}
-
-// sonicmania-mobile (#37): keep the current lead / buddy order (after free swaps) in a slot that has a setup
-void SaveGame_StoreSetup(SaveRAM *saveRAM)
-{
-    if (!saveRAM || !SAVEGAME_SETUP_VALID(saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT]))
-        return;
-    int32 lead = GET_CHARACTER_ID(1), buddy = GET_CHARACTER_ID(2);
-    if (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE && (globals->swapPair >> 8)) {
-        // #38: a fallen character is back next act: keep the pair, the current lead in front
-        int32 a = globals->swapPair & 0xFF, b = (globals->swapPair >> 8) & 0xFF;
-        buddy   = lead == b ? a : b;
-        lead    = lead == b ? b : a;
-    }
-    saveRAM->zoneTimes[SAVEGAME_SETUP_SLOT] = SAVEGAME_SETUP_PACK(lead, buddy, globals->swapStyle, globals->encoreLevels);
-}
-#endif

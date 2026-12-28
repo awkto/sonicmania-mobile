@@ -322,13 +322,6 @@ void RSDK::LoadSettingsINI()
         customSettings.enableControllerDebugging = iniparser_getboolean(ini, "Game:enableControllerDebugging", false);
         customSettings.disableFocusPause         = iniparser_getboolean(ini, "Game:disableFocusPause", false);
         engine.fastForwardSpeed                  = iniparser_getint(ini, "Game:fastForwardSpeed", 8);
-        SM_SetJumpVolume(iniparser_getint(ini, "Audio:jumpVolume", 100)); // sonicmania-mobile
-#if RETRO_REV02
-        // sonicmania-mobile: Plus content switch (Encore Mode, Mighty & Ray). Applies at start-up.
-        // Default on; builds made with RETRO_DISABLE_PLUS default it off (the setting can still turn it on).
-        if (SKU::userCore)
-            SKU::userCore->values[0] = iniparser_getboolean(ini, "Game:plusContent", !RSDK_AUTOBUILD);
-#endif
 
 #if RETRO_REV0U
         customSettings.forceScripts = iniparser_getboolean(ini, "Game:txtScripts", false);
@@ -359,21 +352,6 @@ void RSDK::LoadSettingsINI()
         videoSettings.tripleBuffered = iniparser_getboolean(ini, "Video:tripleBuffering", false);
 
         videoSettings.pixWidth = iniparser_getint(ini, "Video:pixWidth", DEFAULT_PIXWIDTH);
-        // sonicmania-mobile: zoom out = taller screen (multiple of 16, 240..SCREEN_YMAX)
-        videoSettings.pixHeight = iniparser_getint(ini, "Video:pixHeight", SCREEN_YSIZE) & ~15;
-        if (videoSettings.pixHeight < SCREEN_YSIZE)
-            videoSettings.pixHeight = SCREEN_YSIZE;
-        if (videoSettings.pixHeight > SCREEN_YMAX)
-            videoSettings.pixHeight = SCREEN_YMAX;
-
-#if SM_DESKTOP
-        smDeskZoom = iniparser_getint(ini, "Video:zoom", 0);
-        if (smDeskZoom < 0 || smDeskZoom > 2)
-            smDeskZoom = 0;
-        smDeskWide = iniparser_getboolean(ini, "Video:wide", true);
-        SM_SetLooseCamera(iniparser_getboolean(ini, "Video:looseCamera", false));
-        SM_SetPocket(iniparser_getint(ini, "Game:pocketShield", 0)); // sonicmania-mobile: 0 off, 1 same zone, 2 all zones
-#endif
 
         videoSettings.windowWidth   = iniparser_getint(ini, "Video:winWidth", DEFAULT_PIXWIDTH);
         videoSettings.windowHeight  = iniparser_getint(ini, "Video:winHeight", SCREEN_YSIZE);
@@ -652,18 +630,10 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
         }
 
 #if RETRO_REV02
-        // sonicmania-mobile: keep the Plus switch across saves (read in LoadSettingsINI)
-        WriteText(file, "; Plus content (Encore Mode, Mighty & Ray): y = on. Needs Data.rsdk from v1.06 or later. Applies at start-up\n");
-        WriteText(file, "plusContent=%s\n", (ini ? iniparser_getboolean(ini, "Game:plusContent", !RSDK_AUTOBUILD) : !RSDK_AUTOBUILD) ? "y" : "n");
         WriteText(file, "language=%d\n", SKU::curSKU.language);
 #else
         WriteText(file, "language=%d\n", gameVerInfo.language);
 #endif
-
-        // sonicmania-mobile: the pocket for a second shield
-        WriteText(file, "; Pocket: a second shield from a box puts the first in your pocket; E (keyboard) or the right bumper swaps them\n");
-        WriteText(file, "; 0 = off, 1 = kept through the acts of a zone, 2 = kept in the next zones too\n");
-        WriteText(file, "pocketShield=%d\n", smPocket);
 
         // ================
         // VIDEO
@@ -678,14 +648,8 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
         WriteText(file, "tripleBuffering=%s\n", (videoSettings.tripleBuffered ? "y" : "n"));
         if (ini) {
             if (strcmp(iniparser_getstring(ini, "Video:pixWidth", ";unknown;"), ";unknown;") == 0)
-                WriteText(file, "pixWidth=%d\n", DEFAULT_PIXWIDTH); // sonicmania-mobile: pixWidth follows the live zoom on SDL2
+                WriteText(file, "pixWidth=%d\n", videoSettings.pixWidth);
         }
-#if SM_DESKTOP
-        WriteText(file, "; Hotkeys: Z = zoom (0-2), W = 16:9 / 4:3, L = loose camera, Tab or F held = fast-forward\n");
-        WriteText(file, "zoom=%d\n", smDeskZoom);
-        WriteText(file, "wide=%s\n", smDeskWide ? "y" : "n");
-        WriteText(file, "looseCamera=%s\n", smLooseCamera ? "y" : "n");
-#endif
         WriteText(file, "winWidth=%d\n", videoSettings.windowWidth);
         WriteText(file, "winHeight=%d\n", videoSettings.windowHeight);
         if (videoSettings.fsWidth > 0)
@@ -710,7 +674,6 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
         WriteText(file, "streamsEnabled=%s\n", (engine.streamsEnabled ? "y" : "n"));
         WriteText(file, "streamVolume=%f\n", engine.streamVolume);
         WriteText(file, "sfxVolume=%f\n", engine.soundFXVolume);
-        WriteText(file, "jumpVolume=%d\n", smJumpVolume); // sonicmania-mobile: percent, the jump sound only
 
         // ==========================
         // OPTIONS (decomp only)

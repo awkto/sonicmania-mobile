@@ -266,22 +266,7 @@ typedef struct {
     int32 lastHasPlus;
     int32 hasPlusInitial;
 #endif
-    // sonicmania-mobile: play setup of the running story game (#37), kept at the end so nothing else moves
-    int32 swapStyle;    // SwapStyles: how the lead and the buddy trade places
-    int32 encoreLevels; // Encore scenes under Mania rules (gameMode stays MODE_MANIA)
-    int32 swapPair;     // #38: the chosen lead | buddy << 8 of a Mania game with Encore swapping (restored each act)
-    int32 noSidekickFlight; // #41: sidekick flight assist off: an AI sidekick Tails does not fly or carry, it drops in when it falls behind (per run, never saved)
-    int32 pocketShield; // the shield in the pocket (ShieldTypes), 0 = none; kept through deaths, never saved
-    int32 pocketZone;   // the zone it was last carried in (ZoneIDs + 1)
 } GlobalVariables;
-
-// sonicmania-mobile (#37): how the lead (P1) and the buddy (P2) swap
-typedef enum {
-    SWAPSTYLE_NONE,   // no swapping
-    SWAPSTYLE_FREE,   // Y swaps the two chosen characters at any time, no boxes
-    SWAPSTYLE_ENCORE, // Encore's own rules (character pool, swap boxes); on a Mania game (#38): Encore's ground swap and
-                      // death hand-over between the two chosen characters, the pair restored each act
-} SwapStyles;
 
 extern GlobalVariables *globals;
 
@@ -291,26 +276,9 @@ extern GlobalVariables *globals;
 
 #if MANIA_USE_PLUS
 #define isMainGameMode() (globals->gameMode == MODE_MANIA || globals->gameMode == MODE_ENCORE)
-// sonicmania-mobile (#37): the story is on the Encore levels: Encore mode, or a Mania-rules game on the Encore scenes
-#define isEncoreLevels() (globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->encoreLevels))
-// sonicmania-mobile (#38): Encore's swap rules (ground swap, the buddy takes over when the lead dies): Encore mode, or a
-// Mania game set to swap ENCORE
-#define isEncoreSwap() (globals->gameMode == MODE_ENCORE || (globals->gameMode == MODE_MANIA && globals->swapStyle == SWAPSTYLE_ENCORE))
 #else
 #define isMainGameMode() (globals->gameMode == MODE_NOSAVE || globals->gameMode == MODE_MANIA)
 #endif
-
-// sonicmania-mobile: the game reports a live Start skip point to the engine (SetVideoSetting), every frame it is live, so a host whose
-// Start opens its own pause can offer a skip button (the engine's SM_ReportSkip / SM_SKIP_*)
-#define SM_VIDEOSETTING_SKIP (0x5C05)
-// sonicmania-mobile: the boss music is on (SetVideoSetting 1 / 0), told by Music.c; the engine's SM_ReportBoss
-#define SM_VIDEOSETTING_BOSS (0x5C06)
-// sonicmania-mobile: the swap style the running game plays under (SwapStyles, SetVideoSetting), told once a setup is applied; the engine
-// keeps it (smSwapStyle) for a host that shows a SWAP button only when a swap would work
-#define SM_VIDEOSETTING_SWAP (0x5C08)
-#define SM_VIDEOSETTING_POCKET     (0x5C09) // get: the pocket: 0 off, 1 kept through a zone, 2 kept in the next zones too
-#define SM_VIDEOSETTING_POCKETHELD (0x5C0A) // set: the shield in the pocket; get: the host's pocket button was pressed
-enum SMSkipKind { SM_SKIP_NONE, SM_SKIP_CUTSCENE, SM_SKIP_RESULTS, SM_SKIP_CREDITS };
 
 // used mainly for cutscenes
 #define MANIA_GET_PLAYER(p1, p2, cam)                                                                                                                \

@@ -96,17 +96,7 @@ void ItemBox_Create(void *data)
         RSDK.SetSpriteAnimation(ItemBox->aniFrames, 3, &self->overlayAnimator, true, 0);
         RSDK.SetSpriteAnimation(ItemBox->aniFrames, 4, &self->debrisAnimator, true, 0);
 
-        // sonicmania-mobile: give the contents icon a valid position before the first update
-        // (the map viewer draws boxes that never ran an update; gameplay recomputes this every frame)
-        self->contentsPos.x = self->position.x;
-        self->contentsPos.y = self->position.y + (self->direction == FLIP_NONE ? -TO_FIXED(3) : TO_FIXED(3));
-
         EntityPlayer *player = RSDK_GET_ENTITY(SLOT_PLAYER1, Player);
-#if MANIA_USE_PLUS
-        // sonicmania-mobile (#37): Encore levels under Mania rules have no character pool: a "Change" box is a 1UP
-        if (self->type == ITEMBOX_STOCK && globals->gameMode != MODE_ENCORE && globals->gameMode != MODE_COMPETITION)
-            self->type = ITEMBOX_1UP_SONIC;
-#endif
         switch (self->type) {
             case ITEMBOX_1UP_SONIC:
             case ITEMBOX_1UP_TAILS:
@@ -491,14 +481,12 @@ void ItemBox_GivePowerup(void)
         case ITEMBOX_RING: Player_GiveRings(player, 10, true); break;
 
         case ITEMBOX_BLUESHIELD:
-            Player_PocketShield(player, SHIELD_BLUE);
             player->shield = SHIELD_BLUE;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxBlueShield, false, 255);
             break;
 
         case ITEMBOX_BUBBLESHIELD:
-            Player_PocketShield(player, SHIELD_BUBBLE);
             player->shield = SHIELD_BUBBLE;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxBubbleShield, false, 255);
@@ -507,14 +495,12 @@ void ItemBox_GivePowerup(void)
             break;
 
         case ITEMBOX_FIRESHIELD:
-            Player_PocketShield(player, SHIELD_FIRE);
             player->shield = SHIELD_FIRE;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxFireShield, false, 255);
             break;
 
         case ITEMBOX_LIGHTNINGSHIELD:
-            Player_PocketShield(player, SHIELD_LIGHTNING);
             player->shield = SHIELD_LIGHTNING;
             Player_ApplyShield(player);
             RSDK.PlaySfx(Shield->sfxLightningShield, false, 255);

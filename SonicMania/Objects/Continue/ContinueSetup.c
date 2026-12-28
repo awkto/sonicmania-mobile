@@ -179,7 +179,7 @@ void ContinueSetup_State_ContinueGame(void)
 
     if (self->timer == 260) {
 #if MANIA_USE_PLUS
-        if (isEncoreLevels()) // sonicmania-mobile (#37)
+        if (globals->gameMode == MODE_ENCORE)
             RSDK.SetScene("Encore Mode", "");
         else
 #endif

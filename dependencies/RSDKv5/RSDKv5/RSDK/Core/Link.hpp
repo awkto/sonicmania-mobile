@@ -449,10 +449,12 @@ public:
         ret = (Handle)LoadLibraryA(path.c_str());
 #else
 #if RETRO_PLATFORM == RETRO_ANDROID
-        // path should only load local libs
-        if (path.find_last_of('/') != std::string::npos)
-            path = path.substr(path.find_last_of('/') + 1);
-        path = "lib" + path;
+        if (path.compare(0, 5, "mods/") == 0) {
+            extern std::string AndroidModPath(const std::string &);
+            path = AndroidModPath(path);
+            return (Handle)dlopen(path.c_str(), RTLD_LOCAL | RTLD_NOW);
+        }
+        path = "lib" + path.substr(path.find_last_of('/') + 1);
 #endif // ! RETRO_PLATFORM == ANDROID
         ret  = (Handle)dlopen(path.c_str(), RTLD_LOCAL | RTLD_LAZY);
 #if RETRO_PLATFORM != RETRO_SWITCH

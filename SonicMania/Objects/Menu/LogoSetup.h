@@ -36,7 +36,6 @@ void LogoSetup_Serialize(void);
 
 // Extra Entity Functions
 bool32 LogoSetup_ImageCallback(void);
-void LogoSetup_State_SM_Skip(void);
 void LogoSetup_State_CESAScreen(void);
 void LogoSetup_State_ShowLogos(void);
 void LogoSetup_State_FadeToNextLogos(void);

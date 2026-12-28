@@ -490,10 +490,6 @@ void Player_GiveScore(EntityPlayer *player, int32 score);
 void Player_GiveRings(EntityPlayer *player, int32 amount, bool32 playSfx);
 void Player_GiveLife(EntityPlayer *entity);
 void Player_ApplyShield(EntityPlayer *player);
-bool32 Player_PocketOn(void); // sonicmania-mobile: the pocket for a second shield
-void Player_StorePocket(int32 current, int32 shield);
-void Player_PocketShield(EntityPlayer *player, int32 shield);
-bool32 Player_UsePocket(EntityPlayer *player);
 void Player_ChangeCharacter(EntityPlayer *entity, int32 character);
 bool32 Player_TryTransform(EntityPlayer *player, uint8 emeraldMasks);
 void Player_BlendSuperSonicColors(int32 bankID);

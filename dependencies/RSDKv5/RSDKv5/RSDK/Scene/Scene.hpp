@@ -165,6 +165,11 @@ extern SceneInfo sceneInfo;
 
 extern uint8 tilesetPixels[TILESET_SIZE * 4];
 
+void SM_SetMenuScreen(int32 w, int32 h);
+void SM_ApplyMenuScreen();
+void SM_UpdateViewport();
+extern int32 smMenuActive, smInLevel;
+
 void LoadSceneFolder();
 void LoadSceneAssets();
 void LoadTileConfig(char *filepath);
@@ -175,81 +180,6 @@ void ProcessParallax(TileLayer *layer);
 void ProcessSceneTimer();
 
 void SetScene(const char *categoryName, const char *sceneName);
-void SM_ApplySceneZoom(); // sonicmania-mobile
-void SM_SetZoom(int32 lines);
-void SM_PollZoom();
-void SM_SetAspect(int32 baseW);
-void SM_SetLooseCamera(int32 on);
-// sonicmania-mobile: sidekick flight assist off, live (-1 = not set by the app: the direct start option decides); the game reads it
-// with GetVideoSetting(0x5C03). The game publishes the collected chaos emeralds (bit i = emerald i) with SetVideoSetting(0x5C04).
-extern int32 smNoFlightAssist;
-extern int32 smEmeralds;
-void SM_SetNoFlightAssist(int32 on);
-// sonicmania-mobile: flight cancel (Down + Jump while Tails flies drops him out of flight), off by default; the game reads it with GetVideoSetting(0x5C07)
-extern int32 smFlightCancel;
-extern int32 smSwapStyle; // the game's swap style (-1 not told yet, 0 none, 1 free, 2 Encore), reported with SetVideoSetting(0x5C08) whenever a setup is applied
-void SM_SetFlightCancel(int32 on);
-// sonicmania-mobile: the pocket. With a shield on, another one from a box puts the first in the pocket; a press swaps the two (or takes the
-// pocketed one out). smPocket: 0 off, 1 kept through the acts of a zone, 2 kept in the next zones too; the game reads it with
-// GetVideoSetting(0x5C09). It tells what is in the pocket with SetVideoSetting(0x5C0A) (smPocketHeld: 0 nothing, 1 blue, 2 bubble, 3 fire,
-// 4 lightning), so a host can show a button that calls SM_UsePocket(). The game's Z button and a pad's right bumper do the same.
-extern int32 smPocket;
-extern int32 smPocketHeld;
-void SM_SetPocket(int32 mode);
-void SM_UsePocket();
-int32 SM_TakePocketPress();
-extern int32 smLooseCamera;
-// sonicmania-mobile: portrait touch menus. The shell sets a portrait screen size (and, on SDL2, the window
-// size that fills the display); the menu scene then runs full screen at that size. smMenuActive says what is
-// on screen, so the shell can lay itself out: 0 = a level (touch panel), 1 = the menu (game view fills the
-// screen, no panel), 2 = logos / title / intro video (game screen centred on a backdrop, no panel).
-void SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH);
-void SM_SetGameWindow(int32 winW, int32 winH);
-extern int32 smMenuActive;
-extern int32 smInLevel; // a Mania / Encore Mode stage is running
-// sonicmania-mobile: the host (an embedding app) owns the pause menu. With SM_SetHostPause(1) the Start button is not given to the game
-// while a stage is on (any scene outside the Presentation category: acts, special stages, bonus stages), so Mania's own PauseMenu is never
-// spawned from it; the host sees the button itself (the app's Start button / key) and shows its own pause screen. The game's menus, title and
-// cutscene screens (Presentation) keep Start as before.
-extern int32 smHostPause;
-void SM_SetHostPause(int32 on);
-bool32 SM_InPlay();
-// sonicmania-mobile: what Start would skip now, so a host without a Start button of the game's own (its Start opens the host pause)
-// can offer a skip button. The game reports a live skip point with SetVideoSetting(0x5C05, kind) from its update, every frame it is
-// live; the engine takes the frame's report when it reads input, so a point that stops reporting is gone a frame later.
-// SM_Skip() then gives the game one Start press (controllers ANY and P1) on the next frame, past the host pause's Start filter.
-// Kinds (the game's SM_SKIP_*): 0 none, 1 a cutscene, 2 the act results tally, 3 the credits.
-// "Allow zoom out in boss fights": while it is off, the level shows at 240 lines from well before a boss until the level is gone, whatever
-// zoom was asked for (Scene.cpp, the boss latch); the asked level is kept and comes back in the next level. A boss the act goes on after gives
-// the zoom back once it is over and the player left. The game's boss music (SetVideoSetting(0x5C06, 1 / 0)) is only a fallback that sets it.
-// The engine's default is allowed (an embedding host turns it off with SM_SetBossZoom(0)).
-void SM_SetBossZoom(int32 allow);
-int32 SM_BossZoomAllowed();
-void SM_ReportBoss(int32 active);
-#if SM_TEST_AIDS
-void SM_TestStart(); // boss zoom test aids, see Scene.cpp
-void SM_TestShot(int32 id);
-#endif
-int32 SM_BossZoomHeld(); // the zoom is held at 240 lines for a boss now
-void SM_FindBosses();                            // Object.cpp: the scene is loaded, nothing of it has run
-void SM_CheckBosses(bool32 loading);             // before every object update
-void SM_BossCreate(uint16 classID, bool32 begin); // around the create of every placed object
-void SM_ReportSkip(int32 kind);
-int32 SM_SkipKind();
-void SM_Skip();
-bool32 SM_PollSkip(); // Input.cpp, once a frame: takes the frame's report; true = give Start this frame
-#if RETRO_RENDERDEVICE_SDL2 || RETRO_RENDERDEVICE_EGL
-void SM_UpdateViewport(); // SDL2RenderDevice.cpp / EGLRenderDevice.cpp: picture rectangle after a size change
-#endif
-// sonicmania-mobile: desktop (Windows/Linux) hotkeys, same as the web build: Z zoom, W aspect, L loose camera,
-// Tab/F held = fast-forward. Saved in Settings.ini [Video] zoom / wide / looseCamera.
-#if !defined(__EMSCRIPTEN__) && (RETRO_PLATFORM == RETRO_WIN || RETRO_PLATFORM == RETRO_LINUX)
-#define SM_DESKTOP (1)
-#else
-#define SM_DESKTOP (0)
-#endif
-extern int32 smDeskZoom; // 0..2
-extern int32 smDeskWide; // 1 = 16:9, 0 = 4:3
 inline void LoadScene()
 {
     if ((sceneInfo.state & ENGINESTATE_STEPOVER) == ENGINESTATE_STEPOVER)

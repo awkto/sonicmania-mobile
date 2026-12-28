@@ -2,10 +2,6 @@
 
 using namespace RSDK;
 
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-void WebMap_SetLayerName(int32 layer, const char *name);
-#endif
-
 #if RETRO_REV0U
 #include "Legacy/SceneLegacy.cpp"
 #endif
@@ -24,536 +20,43 @@ char RSDK::currentSceneFolder[0x10];
 char RSDK::currentSceneID[0x10];
 
 SceneInfo RSDK::sceneInfo;
+// A narrow portrait menu fits the original frameBuffer. Only the independent line tables grow.
+static int32 menuHeight, gameWidth;
+int32 RSDK::smMenuActive, RSDK::smInLevel;
 
-// sonicmania-mobile: zoom (taller screen) only in actual levels; menus, cutscenes and the
-// special/bonus stages are laid out for 240 lines and keep the original size.
-// sonicmania-mobile: zoom (lines of level shown) can change at any time; menus stay at 240.
-static int32 smZoomLines = 0;       // requested level height (0 = take it from the device init)
-static volatile int32 smZoomPending = 0; // set from the UI thread / JS, applied on the engine thread
-static int32 smBaseW = 0;           // screen width at 240 lines (keeps the aspect)
-void RSDK::SM_SetZoom(int32 lines)
+void RSDK::SM_SetMenuScreen(int32 w, int32 h)
 {
-    lines &= ~15;
-    if (lines < SCREEN_YSIZE) lines = SCREEN_YSIZE;
-    if (lines > SCREEN_YMAX) lines = SCREEN_YMAX;
-    smZoomPending = lines;
+    menuHeight = w == 320 && h >= SCREEN_YSIZE ? MIN(h, SCREEN_LINES_MAX) : 0;
 }
-int32 RSDK::smDeskZoom = 0;
-int32 RSDK::smDeskWide = 1;
-int32 RSDK::smLooseCamera = 0; // read by the game camera through GetVideoSetting(0x5C01)
-void RSDK::SM_SetLooseCamera(int32 on) { smLooseCamera = on ? 1 : 0; }
-int32 RSDK::smNoFlightAssist = -1;
-int32 RSDK::smFlightCancel = 0;
-int32 RSDK::smPocket      = 0;
-int32 RSDK::smPocketHeld  = 0;
-static volatile int32 smPocketPending = 0; // the host pressed its pocket button
-static int32 smPocketPress            = 0; // the press, for this frame
-void RSDK::SM_SetPocket(int32 mode) { smPocket = mode < 0 || mode > 2 ? 0 : mode; }
-void RSDK::SM_UsePocket() { smPocketPending = 1; }
-int32 RSDK::SM_TakePocketPress()
-{
-    int32 press   = smPocketPress;
-    smPocketPress = 0;
-    return press;
-}
-int32 RSDK::smSwapStyle    = -1;
-int32 RSDK::smEmeralds       = 0;
-void RSDK::SM_SetNoFlightAssist(int32 on) { smNoFlightAssist = on ? 1 : 0; }
-void RSDK::SM_SetFlightCancel(int32 on) { smFlightCancel = on ? 1 : 0; }
-static volatile int32 smAspectPending = 0; // new screen width at 240 lines (aspect change)
-void RSDK::SM_SetAspect(int32 baseW) { smAspectPending = (baseW + 3) & ~3; }
-static volatile int32 smMenuPending = 0; // set when SM_SetMenuScreen changed the values below
-static int32 smMenuW = 0, smMenuH = 0;    // portrait menu screen (0 = menus keep the game size)
-static int32 smMenuWinW = 0, smMenuWinH = 0, smGameWinW = 0, smGameWinH = 0;
-int32 RSDK::smMenuActive = 0;
-int32 RSDK::smHostPause  = 0;
-void RSDK::SM_SetHostPause(int32 on) { smHostPause = on ? 1 : 0; }
-// The zoom in boss fights. A boss arena and what comes after it (a flying capsule, the sign) are laid out by the size of the screen, so the
-// view goes back to 240 lines BEFORE the player reaches a boss and stays there: the latch goes on when the player or a camera comes within
-// reach of a boss placed in the scene, and nothing in the level takes it off again but the end of the scene. Only the bosses the level goes
-// on after ("mid") give the zoom back, once they are over and the player has left. The boss music (SetVideoSetting 0x5C06) is a fallback
-// for a boss that is not in the table: it can only put the latch on.
-#define SM_BOSS_ZOOM_LINES (352) // the largest zoom the hosts offer; the reach is worked out for it, so the zoom of now does not change it
-#define SM_BOSS_MARGIN     (64)
-enum { SM_LATCH_OFF, SM_LATCH_MID, SM_LATCH_LEVEL };
-struct SMBossClass {
-    const char *name;
-    bool32 mid;  // the level goes on after it
-    int32 minX;  // placed left of this it is no boss
-    int32 border; // not 0: only the parts that wake up within this border count, the others wake up earlier and just wait for those
-    RETRO_HASH_MD5(hash);
-};
-struct SMBossAnchor {
-    int32 bossClass;
-    uint16 slot;
-    uint16 classID;
-    Vector2 pos;
-    bool32 updated;
-};
-// Every object that runs a boss or its arena, act by act (the scenes place them all; the rest of a fight is created by these).
-static SMBossClass smBossClasses[] = {
-    { "DDWrecker" },      { "DERobot" },                             // GHZ
-    { "AmoebaDroid" },    { "CPZBoss" },                             // CPZ
-    { "HeavyGunner" },    { "WeatherMobile" }, { "EggJanken" },      // SPZ
-    { "BigSqueeze", false, 0, 0x80 }, { "SpiderMobile" },            // FBZ (the Big Squeeze and its walls wake up 2048 px away and wait for its
-                                                                     //      manager, 128 px; act 1's paths pass close by the arena before it)
-    { "Shiversaw" },      { "HeavyShinobi" },                        // PSZ
-    { "HotaruHiWatt" },   { "MetalSonic" },    { "MSFactory" },      // SSZ
-    { "GigaMetal" },                                                 //
-    { "DCEvent", true },  { "ScrewMobile" },   { "DiveEggman" },     // HCZ (DCEvent: the mines at the lift, the act goes on)
-    { "LaundroMobile" },                                             //
-    { "HeavyMystic", false, 1024 }, { "DBTower" },                   // MSZ (the Heavy Mystic at the start of act 1 is only an entrance)
-    { "MeterDroid" },     { "MegaOctus" },                           // OOZ
-    { "RockDrill", true }, { "Drillerdroid" }, { "DrillerdroidO" },  // LRZ (RockDrill: the camera is locked for a moment, the act goes on)
-    { "HeavyRider" },     { "HeavyKing" },                           //
-    { "EggPistonsMKII" }, { "Gachapandora" },                        // MMZ
-    { "CrimsonEye" },     { "PhantomEgg" },                          // TMZ
-    { "KleptoMobile" },   { "PhantomKing" },   { "ERZKing" },        // ERZ
-};
-static SMBossAnchor smAnchors[128];
-static int32 smAnchorCount            = 0;
-static int32 smBossLatch              = SM_LATCH_OFF;
-static bool32 smBossMusic             = false; // the game's boss music is on (only for the log and the fallback)
-static volatile int32 smBossZoomAllowed = 1;   // 0: the level shows at 240 lines while the latch is on
-static volatile int32 smBossPending     = 0;   // looked at again between two frames (the setting changed, or the fallback set the latch)
-#if SM_TEST_AIDS
-static bool32 smTestNoLatch = false; // the behaviour before the latch: the boss music alone holds the zoom
-#endif
 
-static bool32 SM_InLevel()
+void RSDK::SM_ApplyMenuScreen()
 {
-    if (sceneInfo.activeCategory >= sceneInfo.categoryCount)
-        return false;
+    static_assert(320 * SCREEN_LINES_MAX <= SCREEN_XMAX * SCREEN_YSIZE, "portrait framebuffer");
+    if (!gameWidth)
+        gameWidth = screens[0].size.x;
+    if (!sceneInfo.listData || sceneInfo.activeCategory >= sceneInfo.categoryCount)
+        return;
     const char *cat = sceneInfo.listCategory[sceneInfo.activeCategory].name;
-    return !strcmp(cat, "Mania Mode") || !strcmp(cat, "Encore Mode");
-}
-void RSDK::SM_SetBossZoom(int32 allow)
-{
-    smBossZoomAllowed = allow ? 1 : 0;
-    smBossPending     = 1;
-}
-int32 RSDK::SM_BossZoomAllowed() { return smBossZoomAllowed; }
-int32 RSDK::SM_BossZoomHeld()
-{
-#if SM_TEST_AIDS
-    if (smTestNoLatch)
-        return smBossMusic && !smBossZoomAllowed;
-#endif
-    return smBossLatch && !smBossZoomAllowed;
-}
-static void SM_SetBossLatch(int32 latch, const char *why, int32 distX, int32 distY)
-{
-    if (latch == smBossLatch)
-        return;
-    bool32 off  = latch == SM_LATCH_OFF;
-    smBossLatch = latch;
-    PrintLog(PRINT_NORMAL, "boss zoom: %s, %s (%d, %d px away)%s", off ? "released" : latch == SM_LATCH_MID ? "held for a mid-level boss" : "held until the level ends",
-             why, distX, distY, smBossZoomAllowed ? " [zoom is allowed in boss fights: not applied]" : "");
-}
-void RSDK::SM_ReportBoss(int32 active)
-{
-#if SM_TEST_AIDS
-    if (smTestNoLatch && (active != 0) != smBossMusic)
-        smBossPending = 1;
-#endif
-    smBossMusic = active != 0;
-    if (smBossMusic && !smBossLatch && SM_InLevel()) {
-        SM_SetBossLatch(SM_LATCH_LEVEL, "the boss music started", 0, 0);
-        smBossPending = 1; // not resized from inside an object update: SM_PollZoom does it between frames
-    }
-}
-// the scene is loaded, nothing of it has run yet: where are its bosses?
-void RSDK::SM_FindBosses()
-{
-    smAnchorCount = 0;
-    if (!SM_InLevel())
-        return;
-    for (SMBossClass &boss : smBossClasses) {
-        GEN_HASH_MD5(boss.name, boss.hash);
-        for (int32 e = 0; e < ENTITY_COUNT && smAnchorCount < (int32)(sizeof(smAnchors) / sizeof(smAnchors[0])); ++e) {
-            EntityBase *entity = &objectEntityList[e];
-            if (!entity->classID || !HASH_MATCH_MD5(boss.hash, objectClassList[stageObjectIDs[entity->classID]].hash))
-                continue;
-            if (FROM_FIXED(entity->position.x) < boss.minX)
-                continue;
-            SMBossAnchor *anchor = &smAnchors[smAnchorCount++];
-            anchor->bossClass    = (int32)(&boss - smBossClasses);
-            anchor->slot         = e;
-            anchor->classID      = entity->classID;
-            anchor->pos.x        = FROM_FIXED(entity->position.x);
-            anchor->pos.y        = FROM_FIXED(entity->position.y);
-            anchor->updated      = false;
-            PrintLog(PRINT_NORMAL, "boss zoom: %s%s at %d, %d", boss.name, boss.mid ? " (mid-level)" : "", anchor->pos.x, anchor->pos.y);
-        }
-    }
-    PrintLog(PRINT_NORMAL, "boss zoom: %d boss objects in %s%s", smAnchorCount, currentSceneFolder, sceneInfo.listData[sceneInfo.listPos].id);
-}
-// Is this boss within reach of the point, at the largest zoom? The reach is a whole zoomed screen, the border objects wake up in and a margin:
-// an object wakes up at half a screen and its border from the camera or the player, so the view is at 240 lines well before that.
-static bool32 SM_BossInReach(SMBossAnchor *anchor, int32 x, int32 y, int32 extra, int32 *distX, int32 *distY)
-{
-    EntityBase *entity = &objectEntityList[anchor->slot];
-    int32 lines        = smZoomLines > SM_BOSS_ZOOM_LINES ? smZoomLines : SM_BOSS_ZOOM_LINES;
-    int32 reachX       = (smBaseW * lines / SCREEN_YSIZE > SCREEN_XMAX ? SCREEN_XMAX : smBaseW * lines / SCREEN_YSIZE) + SM_BOSS_MARGIN + extra;
-    int32 reachY       = lines + SM_BOSS_MARGIN + extra;
-    int32 borderX = 0x80, borderY = 0x80;
-    if (entity->classID == anchor->classID) {
-        int32 border = smBossClasses[anchor->bossClass].border;
-        if (border && FROM_FIXED(entity->updateRange.x) > border)
-            return false;
-        borderX = FROM_FIXED(entity->updateRange.x) > borderX ? FROM_FIXED(entity->updateRange.x) : borderX;
-        borderY = FROM_FIXED(entity->updateRange.y) > borderY ? FROM_FIXED(entity->updateRange.y) : borderY;
-    }
-    *distX = abs(anchor->pos.x - x);
-    *distY = abs(anchor->pos.y - y);
-    return *distX <= reachX + borderX && (*distY <= reachY + borderY || (entity->classID == anchor->classID && entity->active == ACTIVE_XBOUNDS));
-}
-// Before every object update (each fast-forward step too), and once on loading, when the player is in place but nothing is created yet.
-void RSDK::SM_CheckBosses(bool32 loading)
-{
-    if (!smAnchorCount || !smBaseW)
-        return;
-
-    Vector2 points[CAMERA_COUNT + 1];
-    int32 pointCount = 0;
-    if (objectEntityList[0].classID) { // slot 0: player 1
-        points[pointCount].x   = FROM_FIXED(objectEntityList[0].position.x);
-        points[pointCount++].y = FROM_FIXED(objectEntityList[0].position.y);
-    }
-    for (int32 c = 0; c < cameraCount && !loading; ++c) {
-        if (!cameras[c].targetPos)
-            continue;
-        int32 x = cameras[c].worldRelative ? FROM_FIXED(cameras[c].targetPos->x) : cameras[c].targetPos->x;
-        int32 y = cameras[c].worldRelative ? FROM_FIXED(cameras[c].targetPos->y) : cameras[c].targetPos->y;
-        if (x || y) { // a camera that has not run yet is at 0, 0
-            points[pointCount].x   = x;
-            points[pointCount++].y = y;
-        }
-    }
-
-    int32 latch = SM_LATCH_OFF, distX = 0, distY = 0;
-    SMBossAnchor *nearest = NULL; // not "near": a windows.h macro
-    bool32 midRuns = false, midClose = false;
-    for (int32 a = 0; a < smAnchorCount; ++a) {
-        SMBossAnchor *anchor = &smAnchors[a];
-        SMBossClass *boss    = &smBossClasses[anchor->bossClass];
-        EntityBase *entity   = &objectEntityList[anchor->slot];
-        bool32 alive         = entity->classID == anchor->classID;
-
-        if (alive && !loading && entity->inRange && !anchor->updated) {
-            bool32 first = true;
-            for (int32 b = 0; b < smAnchorCount; ++b) first &= !(smAnchors[b].bossClass == anchor->bossClass && smAnchors[b].updated);
-            anchor->updated = true;
-            if (first)
-                PrintLog(PRINT_NORMAL, "boss zoom: first update of %s, the screen is %d x %d", boss->name, screens[0].size.x, screens[0].size.y);
-        }
-
-        int32 x = 0, y = 0;
-        bool32 inReach = false;
-        for (int32 p = 0; p < pointCount && !inReach; ++p) inReach = SM_BossInReach(anchor, points[p].x, points[p].y, 0, &x, &y);
-        if (!boss->mid && alive && !loading && (entity->active == ACTIVE_NORMAL || entity->active == ACTIVE_ALWAYS))
-            inReach = true; // it runs wherever the player is (the Phantom Egg measures its arena right at the start of the level)
-        if (boss->mid) {
-            // it runs (and may lock the camera) from the moment it no longer waits to be in range, until it is gone from its slot
-            midRuns |= alive && (entity->active == ACTIVE_NORMAL || entity->active == ACTIVE_ALWAYS);
-            int32 awayX, awayY;
-            for (int32 p = 0; p < pointCount && !midClose; ++p) midClose = SM_BossInReach(anchor, points[p].x, points[p].y, 0x80, &awayX, &awayY);
-            if (!alive)
-                continue;
-        }
-        if (inReach && (boss->mid ? SM_LATCH_MID : SM_LATCH_LEVEL) > latch) {
-            latch = boss->mid ? SM_LATCH_MID : SM_LATCH_LEVEL;
-            nearest = anchor;
-            distX = x;
-            distY = y;
-        }
-    }
-
-    bool32 held = SM_BossZoomHeld();
-    if (latch > smBossLatch)
-        SM_SetBossLatch(latch, smBossClasses[nearest->bossClass].name, distX, distY);
-    else if (smBossLatch == SM_LATCH_MID && !latch && !midRuns && !midClose && !smBossMusic)
-        SM_SetBossLatch(SM_LATCH_OFF, "the mid-level boss is over and the player left", 0, 0);
-
-    if (held != SM_BossZoomHeld()) {
-        int32 w = screens[0].size.x, h = screens[0].size.y;
-        SM_ApplySceneZoom();
-        // the camera moves the view only at the end of the frame: keep its middle until then, objects look at it in between
-        screens[0].position.x += (w - screens[0].size.x) / 2;
-        screens[0].position.y += (h - screens[0].size.y) / 2;
-        PrintLog(PRINT_NORMAL, "boss zoom: screen %d x %d -> %d x %d", w, h, screens[0].size.x, screens[0].size.y);
-    }
-}
-// Some bosses place their parts by the width of the screen when they are created, while the level loads: they always see the original size.
-static uint16 smCreateW = 0, smCreateH = 0;
-void RSDK::SM_BossCreate(uint16 classID, bool32 begin)
-{
-    if (!begin) {
-        if (smCreateW) {
-            for (int32 s = 0; s < SCREEN_COUNT; ++s) SetScreenSize(s, smCreateW, smCreateH);
-            smCreateW = 0;
-        }
-        return;
-    }
-    if (smBossZoomAllowed || screens[0].size.y == SCREEN_YSIZE)
-        return;
-#if SM_TEST_AIDS
-    if (smTestNoLatch)
-        return;
-#endif
-    for (int32 a = 0; a < smAnchorCount; ++a) {
-        if (smAnchors[a].classID == classID) {
-            smCreateW = screens[0].size.x;
-            smCreateH = screens[0].size.y;
-            for (int32 s = 0; s < SCREEN_COUNT; ++s) SetScreenSize(s, smBaseW, SCREEN_YSIZE);
-            return;
-        }
-    }
-}
-static int32 smSkipReport = 0;           // the highest kind the game reported since the last input frame
-static volatile int32 smSkipLive = 0;    // the last full frame's report (read by the host thread)
-static volatile int32 smSkipPending = 0; // the host asked for a skip
-void RSDK::SM_ReportSkip(int32 kind)
-{
-    if (kind > smSkipReport)
-        smSkipReport = kind;
-}
-int32 RSDK::SM_SkipKind() { return smSkipLive; }
-void RSDK::SM_Skip()
-{
-    if (smSkipLive)
-        smSkipPending = 1;
-}
-bool32 RSDK::SM_PollSkip()
-{
-    smPocketPress   = smPocketPending; // a press lives for one frame: it does not wait for the end of a cutscene
-    smPocketPending = 0;
-
-    bool32 press  = smSkipPending && smSkipLive;
-    smSkipPending = 0;
-    smSkipLive    = smSkipReport;
-    smSkipReport  = 0;
-    return press;
-}
-// a stage (act, special stage, bonus stage) is running: any scene that is not in the Presentation category (logos, title, menus)
-bool32 RSDK::SM_InPlay()
-{
-    if (sceneInfo.activeCategory >= sceneInfo.categoryCount)
-        return false;
-    return strcmp(sceneInfo.listCategory[sceneInfo.activeCategory].name, "Presentation") != 0;
-}
-int32 RSDK::smInLevel    = 0; // a Mania / Encore Mode stage is running (Android Back = pause there)
-void RSDK::SM_SetMenuScreen(int32 w, int32 h, int32 winW, int32 winH)
-{
-    w &= ~3;
-    h &= ~15;
-    if (w > 0 && (w < 160 || h < SCREEN_YSIZE)) w = 0; // too small to be useful: off
-    if (h > SCREEN_LINES_MAX) h = SCREEN_LINES_MAX;
-    if (w * h > SCREEN_XMAX * SCREEN_YMAX) w = 0; // must fit the frame buffer
-    smMenuW    = w > 0 ? w : 0;
-    smMenuH    = w > 0 ? h : 0;
-    smMenuWinW = winW;
-    smMenuWinH = winH;
-    smMenuPending = 1;
-}
-// SDL2: the window (canvas) size for levels; while the portrait menu is up it is kept for later
-void RSDK::SM_SetGameWindow(int32 winW, int32 winH)
-{
-    smGameWinW = winW;
-    smGameWinH = winH;
-#if RETRO_RENDERDEVICE_SDL2
-    if (smMenuActive != 1) {
-        SDL_SetWindowSize(RenderDevice::window, winW, winH);
-        SM_UpdateViewport();
-    }
-#endif
-}
-void RSDK::SM_PollZoom()
-{
-    if (smBossPending) {
-        smBossPending = 0;
-        SM_ApplySceneZoom();
-    }
-    if (smMenuPending) {
-        smMenuPending = 0;
-        SM_ApplySceneZoom();
-    }
-    int32 baseW = smAspectPending;
-    if (baseW) {
-        smAspectPending = 0;
-        if (!smBaseW)
-            SM_ApplySceneZoom(); // capture the start-up size first
-        if (baseW != smBaseW) {
-            smBaseW = baseW;
-            SM_ApplySceneZoom();
-        }
-    }
-    int32 lines = smZoomPending;
-    if (!lines) return;
-    smZoomPending = 0;
-    if (lines != smZoomLines) {
-        smZoomLines = lines;
-        SM_ApplySceneZoom();
-    }
-}
-void RSDK::SM_ApplySceneZoom()
-{
-    if (!smBaseW) { // first call: the render device sized the screen for the configured zoom
-        smBaseW = ((screens[0].size.x * SCREEN_YSIZE / screens[0].size.y) + 3) & ~3;
-        if (!smZoomLines)
-            smZoomLines = screens[0].size.y;
-    }
-    if (sceneInfo.activeCategory >= sceneInfo.categoryCount)
-        return;
-
-    bool32 level    = SM_InLevel();
-    smInLevel       = level;
-    int32 h         = level ? (SM_BossZoomHeld() ? SCREEN_YSIZE : smZoomLines) : SCREEN_YSIZE;
-    int32 w         = ((smBaseW * h / SCREEN_YSIZE) + 3) & ~3;
-    if (w > SCREEN_XMAX) w = SCREEN_XMAX;
-
-    // portrait touch menus: the main menu scene runs full screen at the shell's portrait size (smMenuActive 1).
-    // The logos and the title screen before it (and the intro video they play) keep the game screen; the shell
-    // shows them without the on-screen controls, centred on a backdrop (smMenuActive 2).
-    const SceneListEntry *entry = sceneInfo.listData ? &sceneInfo.listData[sceneInfo.listPos] : NULL;
-    bool32 menu  = smMenuW && entry && !strcmp(entry->folder, "Menu");
-    bool32 intro = smMenuW && entry && (!strcmp(entry->folder, "Logos") || !strcmp(entry->folder, "Title"));
-    if (menu) {
-        w = smMenuW;
-        h = smMenuH;
-    }
-#if RETRO_RENDERDEVICE_SDL2
-    if (menu != (smMenuActive == 1) || menu) {
-        if (menu && smMenuActive != 1 && !smGameWinW)
-            SDL_GetWindowSize(RenderDevice::window, &smGameWinW, &smGameWinH);
-        if (menu)
-            SDL_SetWindowSize(RenderDevice::window, smMenuWinW, smMenuWinH);
-        else if (smGameWinW)
-            SDL_SetWindowSize(RenderDevice::window, smGameWinW, smGameWinH);
-        SM_UpdateViewport();
-    }
-#endif
+    smInLevel = !strcmp(cat, "Mania Mode") || !strcmp(cat, "Encore Mode");
+    const char *folder = sceneInfo.listData[sceneInfo.listPos].folder;
+    bool menu = menuHeight && !strcmp(folder, "Menu");
+    bool intro = menuHeight && (!strcmp(folder, "Logos") || !strcmp(folder, "Title"));
     smMenuActive = menu ? 1 : intro ? 2 : 0;
+    int32 w = menu ? 320 : gameWidth;
+    int32 h = menu ? menuHeight : SCREEN_YSIZE;
     if (screens[0].size.y == h && screens[0].size.x == w)
         return;
-
-    int32 oldCenterX = TO_FIXED(screens[0].center.x), oldCenterY = TO_FIXED(screens[0].center.y);
-    for (int32 s = 0; s < SCREEN_COUNT; ++s) SetScreenSize(s, w, h);
-    // objects are awake up to half a screen from a camera: this follows the size (cameras with a range of their own keep it)
-    for (int32 c = 0; c < cameraCount; ++c) {
-#if SM_TEST_AIDS
-        if (smTestNoLatch)
-            break;
-#endif
-        if (cameras[c].offset.x == oldCenterX && cameras[c].offset.y == oldCenterY) {
-            cameras[c].offset.x = TO_FIXED(screens[0].center.x);
-            cameras[c].offset.y = TO_FIXED(screens[0].center.y);
-        }
-    }
+    for (int32 s = 0; s < SCREEN_COUNT; ++s)
+        SetScreenSize(s, w, h);
     RenderDevice::pixelSize.x = w;
     RenderDevice::pixelSize.y = h;
-#if RETRO_RENDERDEVICE_SDL2
-    videoSettings.pixWidth  = w; // SDL2 vertex setup reads these (EGL keeps the configured size for re-init)
-    videoSettings.pixHeight = h;
-    SDL_RenderSetLogicalSize(RenderDevice::renderer, w, h);
-    SM_UpdateViewport();
-#endif
     RenderDevice::InitVertexBuffer();
-#if RETRO_RENDERDEVICE_EGL
-    SM_UpdateViewport(); // the portrait menu screen has its own shape
-#endif
+    SM_UpdateViewport();
 }
-
-#if SM_TEST_AIDS
-// Test aids (a build with SM_TEST_AIDS only), read from the environment:
-//   SMT_DUMP=1               print the placed bosses, signs, capsules, players of every level, then quit
-//   SMT_SCENE="Category/n"   start in scene n of that category
-//   SMT_ZOOM=lines           the zoom, with "zoom in boss fights" off (SMT_ALLOW=1: on); SMT_NOLATCH=1: only the boss music holds the zoom
-//   SMT_SPEED=n              game steps in a frame
-// The rest (warp, beat the boss, walk to the capsule) is in the game code: Objects/Helpers/TestAids.c.
-void RSDK::SM_TestStart()
-{
-    customSettings.disableFocusPause = true;
-    smTestNoLatch                    = getenv("SMT_NOLATCH") != NULL;
-    if (getenv("SMT_ZOOM")) {
-        SM_SetZoom(atoi(getenv("SMT_ZOOM")));
-        SM_SetBossZoom(getenv("SMT_ALLOW") != NULL);
-    }
-    if (getenv("SMT_POCKETMODE"))
-        SM_SetPocket(atoi(getenv("SMT_POCKETMODE")));
-    if (getenv("SMT_SPEED"))
-        engine.gameSpeed = atoi(getenv("SMT_SPEED"));
-    const char *dump = getenv("SMT_DUMP");
-    if (dump) {
-        static const char *names[] = { "DDWrecker", "DERobot", "AmoebaDroid", "CPZBoss", "EggJanken", "HeavyGunner", "WeatherMobile", "BigSqueeze", "SpiderMobile", "HeavyShinobi", "Shiversaw", "HotaruHiWatt", "HotaruMKII", "MetalSonic", "GigaMetal", "MSFactory", "SilverSonic", "ScrewMobile", "DCEvent", "DiveEggman", "LaundroMobile", "DBTower", "HeavyMystic", "Hatterkiller", "UberCaterkiller", "EggLoco", "GiantPistol", "MeterDroid", "MegaOctus", "Drillerdroid", "DrillerdroidO", "RockDrill", "HeavyRider", "HeavyKing", "KingClaw", "EggPistonsMKII", "Gachapandora", "CrimsonEye", "EscapeCar", "PhantomEgg", "PhantomKing", "KleptoMobile", "ERZKing", "ERZGunner", "PhantomGunner", "AIZEggRobo", "AIZKingClaw", "SignPost", "EggPrison", "Player", "StarPost", "SpecialRing", "WarpDoor", "TimePost", "EggTower", "Tuesday", "FBZTrash", "Fan", "PSZEggman", "SSZEggman", "LRZ3Outro", "ERZOutro", "BoundsMarker" };
-        for (int32 c = 0; c < sceneInfo.categoryCount; ++c) {
-            SceneListInfo *list = &sceneInfo.listCategory[c];
-            for (int32 p = list->sceneOffsetStart; p <= list->sceneOffsetEnd; ++p) {
-                sceneInfo.activeCategory = c;
-                sceneInfo.listPos        = p;
-                PrintLog(PRINT_NORMAL, "SMT scene %s/%d %s %s%s filter %d", list->name, p - list->sceneOffsetStart, sceneInfo.listData[p].name,
-                         sceneInfo.listData[p].folder, sceneInfo.listData[p].id, sceneInfo.listData[p].filter);
-                if (strcmp(list->name, "Mania Mode") && strcmp(list->name, "Encore Mode"))
-                    continue;
-                LoadSceneFolder();
-                LoadSceneAssets();
-                for (int32 n = 0; n < (int32)(sizeof(names) / sizeof(names[0])); ++n) {
-                    RETRO_HASH_MD5(hash);
-                    GEN_HASH_MD5(names[n], hash);
-                    for (int32 e = 0; e < ENTITY_COUNT; ++e) {
-                        if (objectEntityList[e].classID && HASH_MATCH_MD5(hash, objectClassList[stageObjectIDs[objectEntityList[e].classID]].hash))
-                            PrintLog(PRINT_NORMAL, "SMT   %s slot %d at %d,%d vars %d %d %d %d %d %d", names[n], e, FROM_FIXED(objectEntityList[e].position.x),
-                                     FROM_FIXED(objectEntityList[e].position.y), ((int32 *)objectEntityList[e].data)[0],
-                                     ((int32 *)objectEntityList[e].data)[1], ((int32 *)objectEntityList[e].data)[2],
-                                     ((int32 *)objectEntityList[e].data)[3], ((int32 *)objectEntityList[e].data)[4],
-                                     ((int32 *)objectEntityList[e].data)[5]);
-                    }
-                }
-            }
-        }
-        exit(0);
-    }
-    const char *scene = getenv("SMT_SCENE");
-    const char *slash = scene ? strchr(scene, '/') : NULL;
-    for (int32 c = 0; slash && c < sceneInfo.categoryCount; ++c) {
-        if (!strncmp(sceneInfo.listCategory[c].name, scene, slash - scene) && !sceneInfo.listCategory[c].name[slash - scene]) {
-            sceneInfo.activeCategory = c;
-            sceneInfo.listPos        = sceneInfo.listCategory[c].sceneOffsetStart + atoi(slash + 1);
-        }
-    }
-}
-// the picture as a file (SetVideoSetting 0x5C70), numbered
-void RSDK::SM_TestShot(int32 id)
-{
-    if (id < 0) { // -1, -2: the setting "zoom in boss fights" goes off, on
-        SM_SetBossZoom(id == -2);
-        return;
-    }
-    char name[0x40];
-    sprintf_s(name, sizeof(name), "shot-%03d.ppm", id);
-    FILE *file = fopen(name, "wb");
-    if (!file)
-        return;
-    fprintf(file, "P6\n%d %d\n255\n", screens[0].size.x, screens[0].size.y);
-    for (int32 y = 0; y < screens[0].size.y; ++y) {
-        for (int32 x = 0; x < screens[0].size.x; ++x) {
-            uint16 c      = screens[0].frameBuffer[y * screens[0].pitch + x];
-            uint8 rgb[3] = { (uint8)((c >> 11) << 3), (uint8)(((c >> 5) & 0x3F) << 2), (uint8)((c & 0x1F) << 3) };
-            fwrite(rgb, 1, 3, file);
-        }
-    }
-    fclose(file);
-}
-#endif
 
 void RSDK::LoadSceneFolder()
 {
-    // the old level is gone (or it starts over: its bosses are looked for again before anything runs)
-    SM_SetBossLatch(SM_LATCH_OFF, "the scene is left", 0, 0);
-    smPocketHeld = 0;
-    smBossMusic   = false;
-    smAnchorCount = 0;
-    SM_ApplySceneZoom();
+    SM_ApplyMenuScreen();
 #if RETRO_PLATFORM == RETRO_ANDROID
     ShowLoadingIcon();
 #endif
@@ -904,9 +407,6 @@ void RSDK::LoadSceneAssets()
 
             ReadString(&info, textBuffer);
             GEN_HASH_MD5_BUFFER(textBuffer, layer->name);
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-            WebMap_SetLayerName((int32)(layer - tileLayers), textBuffer);
-#endif
 
             layer->type         = ReadInt8(&info);
             layer->drawGroup[0] = ReadInt8(&info);
@@ -2618,7 +2118,3 @@ void RSDK::DrawLayerBasic(TileLayer *layer)
         }
     }
 }
-
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-#include "../Web/MapViewer.cpp"
-#endif

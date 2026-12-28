@@ -47,10 +47,6 @@ typedef uint32 color;
 #endif
 
 #define SCREEN_YCENTER (SCREEN_YSIZE / 2)
-// sonicmania-mobile: must match the engine's ScreenInfo layout (taller screens for zoom)
-#ifndef SCREEN_YMAX
-#define SCREEN_YMAX (480)
-#endif
 
 #define LAYER_COUNT     (8)
 #define DRAWGROUP_COUNT (16)
@@ -404,7 +400,7 @@ typedef struct {
 
 typedef struct {
     // uint16 *frameBuffer;
-    uint16 frameBuffer[SCREEN_XMAX * SCREEN_YMAX];
+    uint16 frameBuffer[SCREEN_XMAX * SCREEN_YSIZE];
     Vector2 position;
     Vector2 size;
     Vector2 center;

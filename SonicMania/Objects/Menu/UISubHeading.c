@@ -80,69 +80,6 @@ void UISubHeading_StageLoad(void) {}
 // Wouldn't it make more sense to make a "SaveSelectMenu" object like options, extras, time attack, competition and main menus have?
 
 #if MANIA_USE_PLUS
-// sonicmania-mobile (#42): the Encore save select has the scene's 3 cards; add cards for Encore banks 3-7 after them (same
-// spacing), appended to the control's buttons, and make the control wide enough for the whole row.
-static void UISubHeading_AddEncoreSlots(EntityUIControl *control)
-{
-    if (!control || !UISaveSlot)
-        return;
-
-    EntityUISaveSlot *last = NULL, *prev = NULL;
-    int32 present = 0;
-    for (int32 i = 0; i < control->buttonCount; ++i) {
-        EntityUISaveSlot *slot = (EntityUISaveSlot *)control->buttons[i];
-        if (slot && slot->classID == UISaveSlot->classID && slot->type == UISAVESLOT_REGULAR && slot->encoreMode) {
-            prev = last;
-            last = slot;
-            ++present;
-        }
-    }
-    if (!last || !prev || present != SAVEGAME_ENCORE_MAIN_BANKS)
-        return;
-
-    int32 pitchX = last->position.x - prev->position.x, pitchY = last->position.y - prev->position.y;
-    int32 added = 0;
-    for (int32 bank = SAVEGAME_ENCORE_MAIN_BANKS; bank < SAVEGAME_ENCORE_BANKS && control->buttonCount < UICONTROL_BUTTON_COUNT; ++bank) {
-        EntityUISaveSlot *slot = CREATE_ENTITY(UISaveSlot, NULL, last->position.x + pitchX * (bank - SAVEGAME_ENCORE_MAIN_BANKS + 1),
-                                               last->position.y + pitchY * (bank - SAVEGAME_ENCORE_MAIN_BANKS + 1));
-        if (!slot || slot->classID != UISaveSlot->classID)
-            break;
-        slot->type       = UISAVESLOT_REGULAR;
-        slot->encoreMode = true;
-        slot->slotID     = bank;
-        slot->parent     = (Entity *)control;
-        slot->startPos   = slot->position;
-        // the same wiring the scene's cards got
-        slot->processButtonCB   = last->processButtonCB;
-        slot->actionCB          = last->actionCB;
-        slot->selectedCB        = last->selectedCB;
-        slot->failCB            = last->failCB;
-        slot->touchCB           = last->touchCB;
-        slot->buttonEnterCB     = last->buttonEnterCB;
-        slot->buttonLeaveCB     = last->buttonLeaveCB;
-        slot->checkButtonEnterCB = last->checkButtonEnterCB;
-        slot->checkSelectedCB   = last->checkSelectedCB;
-        slot->active            = last->active;
-        slot->updateRange       = last->updateRange;
-        slot->visible           = last->visible;
-        slot->drawGroup         = last->drawGroup;
-        slot->state             = UISaveSlot_State_NotSelected;
-        control->buttons[control->buttonCount++] = (EntityUIButton *)slot;
-        ++added;
-
-        Entity *store      = SceneInfo->entity;
-        SceneInfo->entity  = (Entity *)slot;
-        UISaveSlot_LoadSaveInfo();
-        SceneInfo->entity  = store;
-    }
-
-    // the camera clamp is centred on the control: widen it to cover the added cards (they grow to the right, so the
-    // control's centre moves right by half of that too)
-    int32 grow = pitchX * added;
-    control->size.x += abs(grow);
-    LogHelpers_Print("sonicmania-mobile: Encore save select has %d more cards", added);
-}
-
 void UISubHeading_Initialize(void)
 {
     String tag;
@@ -218,7 +155,6 @@ void UISubHeading_SetupActions(void)
 
     EntityUIControl *saveSelEncore = ManiaModeMenu->encoreSaveSelect;
     saveSelEncore->menuUpdateCB    = UISubHeading_SaveSel_MenuUpdateCB;
-    UISubHeading_AddEncoreSlots(saveSelEncore);
 }
 
 void UISubHeading_HandleMenuReturn(int32 slot)
@@ -326,10 +262,7 @@ void UISubHeading_SaveSel_MenuUpdateCB(void)
             }
         }
 
-        if (!prompt) {
-            // sonicmania-mobile: (no delete prompt found: returning from a stage crashed here)
-        }
-        else if (!showPrompt) {
+        if (!showPrompt) {
             if ((self == ManiaModeMenu->saveSelectMenu && self->lastButtonID == 8)
                 || (self == ManiaModeMenu->encoreSaveSelect && !self->lastButtonID)) {
                 prompt->visible = false;
@@ -372,9 +305,6 @@ void UISubHeading_SaveButton_ActionCB(void)
     param->menuSelection = control->lastButtonID;
     param->replayID      = 0;
     globals->gameMode    = self->encoreMode != false;
-    // sonicmania-mobile (#37): an Encore slot set to swap NONE / FREE plays the Encore levels under Mania rules
-    if (self->encoreMode && MobileMenu_IsManiaRules(self))
-        globals->gameMode = MODE_MANIA;
 
     bool32 loadingSave = false;
     if (self->type) {
@@ -386,7 +316,6 @@ void UISubHeading_SaveButton_ActionCB(void)
         memset(globals->noSaveSlot, 0, 0x400);
         globals->continues  = 0;
         globals->saveSlotID = NO_SAVE_SLOT;
-        MobileMenu_StoreSetup(self, globals->noSaveSlot); // sonicmania-mobile (#37)
     }
     else {
         globals->saveSlotID = self->slotID;
@@ -407,13 +336,11 @@ void UISubHeading_SaveButton_ActionCB(void)
             saveRAM->lives         = 3;
             saveRAM->collectedEmeralds = self->saveEmeralds;
             saveRAM->continues     = 0;
-            MobileMenu_StoreSetup(self, saveRAM); // sonicmania-mobile (#37): characters and swap style
             UIWaitSpinner_StartWait();
             loadingSave = true;
             SaveGame_SaveFile(UISubHeading_SaveFileCB);
         }
         else {
-            MobileMenu_StoreSetup(self, saveRAM); // sonicmania-mobile (#37): the swap style / buddy may have been edited
             if (saveRAM->saveState == SAVEGAME_COMPLETE) {
                 SaveGame_ClearCollectedSpecialRings();
                 saveRAM->score                 = 0;
@@ -449,21 +376,8 @@ void UISubHeading_SaveButton_ActionCB(void)
             globals->playerID |= ID_TAILS_ASSIST;
     }
 
-    // sonicmania-mobile (#37): the slot's play setup (lead, buddy, swap style) replaces the card's character
-    SaveGame_ApplySetup(self->type ? (SaveRAM *)globals->noSaveSlot : saveRAM);
-
     if (self->type == UISAVESLOT_NOSAVE || self->isNewSave) {
-        if (self->encoreMode && globals->gameMode == MODE_MANIA) {
-            // sonicmania-mobile (#37): Encore levels, Mania rules: Angel Island Encore plays as the story has it (Sonic,
-            // then Mighty or Ray from the capsule); the chosen characters take over at Green Hill (EncoreIntro)
-            globals->playerID          = ID_SONIC;
-            globals->stock             = ID_NONE;
-            globals->characterFlags    = ID_NONE;
-            globals->enableIntro       = true;
-            globals->suppressTitlecard = true;
-            RSDK.SetScene("Cutscenes", "Angel Island Zone Encore");
-        }
-        else if (self->encoreMode) {
+        if (self->encoreMode) {
             globals->playerID          = ID_SONIC;
             globals->stock             = ID_NONE;
             globals->characterFlags    = ID_NONE;
@@ -479,27 +393,16 @@ void UISubHeading_SaveButton_ActionCB(void)
             RSDK.SetScene("Cutscenes", "Angel Island Zone");
         }
     }
-    else if (self->encoreMode && globals->gameMode == MODE_MANIA) {
-        // sonicmania-mobile (#37): Encore levels, Mania rules (characters from the setup)
-        globals->stock          = ID_NONE;
-        globals->characterFlags = ID_NONE;
-        RSDK.SetScene("Encore Mode", "");
-        int32 resume = SaveGame_GetResumeIndex(saveRAM, self->saveZoneID, true, CHAR_SONIC);
-        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetEncoreListPos(self->saveZoneID, ACT_1, CHAR_SONIC);
-    }
     else if (self->encoreMode) {
         globals->playerID       = saveRAM->playerID;
         globals->stock          = saveRAM->stock;
         globals->characterFlags = saveRAM->characterFlags;
         RSDK.SetScene("Encore Mode", "");
-        // sonicmania-mobile: continue at the act the player had reached in this zone
-        int32 resume = SaveGame_GetResumeIndex(saveRAM, self->saveZoneID, true, self->frameID);
-        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetEncoreListPos(self->saveZoneID, ACT_1, self->frameID);
+        SceneInfo->listPos += TimeAttackData_GetEncoreListPos(self->saveZoneID, ACT_1, self->frameID);
     }
     else {
         RSDK.SetScene("Mania Mode", "");
-        int32 resume = SaveGame_GetResumeIndex(saveRAM, self->saveZoneID, false, self->frameID);
-        SceneInfo->listPos += resume >= 0 ? resume : TimeAttackData_GetManiaListPos(self->saveZoneID, ACT_1, self->frameID);
+        SceneInfo->listPos += TimeAttackData_GetManiaListPos(self->saveZoneID, ACT_1, self->frameID);
     }
 
     if (!loadingSave) {
