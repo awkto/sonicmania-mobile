@@ -452,6 +452,7 @@ public:
         if (path.compare(0, 5, "mods/") == 0) {
             extern std::string AndroidModPath(const std::string &);
             path = AndroidModPath(path);
+            if (path.empty()) return NULL;
             return (Handle)dlopen(path.c_str(), RTLD_LOCAL | RTLD_NOW);
         }
         path = "lib" + path.substr(path.find_last_of('/') + 1);

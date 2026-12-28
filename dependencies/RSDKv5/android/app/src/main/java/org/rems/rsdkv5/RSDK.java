@@ -92,6 +92,7 @@ public class RSDK extends GameActivity {
         setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
+        Launcher.engineStarted = true;
         baseDir = Prefs.gameDir(this);
         if (!Prefs.hasData(this)) {
             // launched without data (e.g. from recents) -> go through the launcher
@@ -157,7 +158,7 @@ public class RSDK extends GameActivity {
             this.setContentView(root);
             root.requestFocus();
 
-            // portrait touch menus: the menu scene runs full screen at 256 x (display shape) with no touch panel
+            // portrait touch menus: the menu scene runs full screen at 320 x (display shape) with no touch panel
             gameFrame = game;
             root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int w = r - l, h = b - t;
@@ -226,7 +227,6 @@ public class RSDK extends GameActivity {
     };
 
 
-    private int dpx(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     private void setMenuMode(int state) {
         if (state == SCREEN_INTRO && screenState != SCREEN_INTRO && backdrop != null)
@@ -289,6 +289,7 @@ public class RSDK extends GameActivity {
         } catch (Exception e) {
         }
         super.onDestroy();
+        if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     @Override

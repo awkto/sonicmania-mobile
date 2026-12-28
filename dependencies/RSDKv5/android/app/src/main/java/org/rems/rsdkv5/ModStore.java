@@ -176,7 +176,6 @@ final class ModStore {
                 source = dir;
             }
             if (source == null) throw new IOException("No mod.ini at root or one folder down");
-            prepareLogic(source);
             File dest = new File(root, id);
             if (!source.renameTo(dest)) throw new IOException("Cannot install mod");
             try {
@@ -191,24 +190,4 @@ final class ModStore {
         }
     }
 
-    // Normalize the common ABI subdirectories to the names expected by Link::Open.
-    private static void prepareLogic(File dir) throws IOException {
-        String logic = read(new File(dir, "mod.ini")).get("logicfile");
-        if (logic == null || logic.isEmpty()) return;
-        for (String token : logic.split(",")) {
-            String base = token.trim().replaceFirst("\\.so$", "");
-            if (!base.matches("[a-zA-Z0-9_. +/-]+") || base.contains("..") || base.startsWith("/"))
-                throw new IOException("Invalid LogicFile");
-            File target = new File(dir, base + ".so");
-            for (String prefix : new String[]{"", "arm64-v8a/", "lib/arm64-v8a/", "libs/arm64-v8a/"}) {
-                File folder = new File(new File(dir, prefix), base).getParentFile();
-                for (String lib : new String[]{"lib", ""}) {
-                    File so = new File(folder, lib + target.getName());
-                    if (!so.isFile()) continue;
-                    if (!prefix.isEmpty() && !target.exists() && !so.renameTo(target))
-                        throw new IOException("Cannot stage Android library");
-                }
-            }
-        }
-    }
 }

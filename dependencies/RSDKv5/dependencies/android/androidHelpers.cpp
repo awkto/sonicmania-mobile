@@ -1,3 +1,4 @@
+#include <unistd.h>
 #include <RSDK/Core/RetroEngine.hpp>
 #include <main.hpp>
 #include <pthread.h>
@@ -487,6 +488,16 @@ bool AndroidKeyUpCallback(GameActivity *activity, const GameActivityKeyEvent *ev
 namespace RSDK {
 std::string AndroidModPath(const std::string &relative)
 {
-    return std::string(app->activity->internalDataPath) + "/game/" + relative;
+    std::string root = std::string(app->activity->internalDataPath) + "/game/";
+    size_t split = relative.find('/', 5);
+    if (split == std::string::npos || relative.find("/../") != std::string::npos)
+        return "";
+    std::string dir = root + relative.substr(0, split + 1);
+    for (const char *abi : { "arm64-v8a/", "lib/arm64-v8a/", "libs/arm64-v8a/" }) {
+        std::string file = dir + abi + relative.substr(split + 1);
+        if (access(file.c_str(), R_OK) == 0)
+            return file;
+    }
+    return root + relative;
 }
 }

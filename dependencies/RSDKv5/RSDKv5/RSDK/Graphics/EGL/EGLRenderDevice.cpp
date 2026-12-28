@@ -349,13 +349,10 @@ bool RenderDevice::InitGraphicsAPI()
         viewSize.y = bufferHeight;
     }
 
-    int32 maxPixHeight = 0;
 #if !RETRO_USE_ORIGINAL_CODE
     int32 screenWidth = 0;
 #endif
     for (int32 s = 0; s < SCREEN_COUNT; ++s) {
-        if (videoSettings.pixHeight > maxPixHeight)
-            maxPixHeight = videoSettings.pixHeight;
 
         screens[s].size.y = videoSettings.pixHeight;
 
@@ -413,18 +410,9 @@ bool RenderDevice::InitGraphicsAPI()
         viewportSize.x = (pixAspect * viewSize.y);
     }
 
-#if !RETRO_USE_ORIGINAL_CODE
-    if (false) { // sonicmania-mobile: portrait menus change the size at runtime, keep room for SCREEN_LINES_MAX lines
-#else
-    if (maxPixHeight <= 256) {
-#endif
-        textureSize.x = 512.0;
-        textureSize.y = 256.0;
-    }
-    else {
-        textureSize.x = 1024.0;
-        textureSize.y = SCREEN_LINES_MAX > 512 ? 1024.0 : 512.0;
-    }
+    // Keep space for a portrait menu when changing scenes.
+    textureSize.x = 1024.0;
+    textureSize.y = 1024.0;
 
     glViewport(viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y);
 

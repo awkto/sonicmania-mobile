@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity;
  * sonicmania-mobile launcher: choose mods before starting the engine.
  */
 public class Launcher extends AppCompatActivity {
+    static boolean engineStarted;
     private TextView status;
     private ProgressBar progress;
     private Button pick;
@@ -28,6 +29,12 @@ public class Launcher extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Never rewrite modconfig under a live native engine.
+        if (engineStarted) {
+            startActivity(new Intent(this, RSDK.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            finish();
+            return;
+        }
 
 
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onPicked);
@@ -53,7 +60,7 @@ public class Launcher extends AppCompatActivity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); then choose Play.");
+        info.setText(Prefs.hasData(this) ? "Choose Mods to change the load order before starting." : "Locate the Data.rsdk from your own copy of the game.\nIt is copied into the app once (about 200 MB); then choose Play.");
         info.setTextColor(Color.rgb(170, 170, 190));
         info.setTextSize(15);
         info.setGravity(Gravity.CENTER);

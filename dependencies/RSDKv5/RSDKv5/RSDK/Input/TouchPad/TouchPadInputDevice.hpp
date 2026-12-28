@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // sonicmania-mobile: on-screen touch controls as a virtual gamepad (Android + web).
 // The UI layer (Java TouchControlsView / web controls.js) writes a TouchPadButtons bitmask
 // into touchPadMask; this device turns it into normal controller input.
@@ -26,6 +27,7 @@ struct InputDeviceTouchPad : InputDevice {
 
     int32 buttonMask;
     int32 prevButtonMask;
+    int32 prevTouch; // screen touched last frame (taps on the touch menus count as this device)
 };
 
 InputDeviceTouchPad *InitTouchPadInputDevice(uint32 id);
