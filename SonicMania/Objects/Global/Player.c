@@ -376,6 +376,9 @@ void Player_LateUpdate(void)
 
 void Player_StaticUpdate(void)
 {
+    // sonicmania-mobile: the host shows its pocket button while there is something in it
+    RSDK.SetVideoSetting(SM_VIDEOSETTING_POCKETHELD, Player_PocketOn() ? globals->pocketShield : SHIELD_NONE);
+
 #if MANIA_USE_PLUS
     // Moved here from ERZ start since flying can now be done in any stage, not just ERZ
     if (Player->superDashCooldown > 0) {
@@ -717,6 +720,14 @@ void Player_StageLoad(void)
     }
 #endif
 
+    // sonicmania-mobile: the pocket lasts through the acts of a zone; another zone empties it, unless it is kept across zones
+    int32 pocketZone = Zone_GetZoneID() + 1;
+    if (pocketZone != ZONE_INVALID + 1) {
+        if (globals->pocketZone && globals->pocketZone != pocketZone && RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKET) != 2)
+            globals->pocketShield = SHIELD_NONE;
+        globals->pocketZone = pocketZone;
+    }
+
     Player->playerCount = 0;
     Player->active      = ACTIVE_ALWAYS;
 
@@ -978,6 +989,44 @@ void Player_ApplyShield(EntityPlayer *player)
         EntityShield *shield = RSDK_GET_ENTITY(Player->playerCount + RSDK.GetEntitySlot(player), Shield);
         RSDK.ResetEntity(shield, Shield->classID, player);
     }
+}
+// sonicmania-mobile: the pocket (RSDK Scene.hpp, SM_SetPocket): the first of two shields is kept for later
+bool32 Player_PocketOn(void) { return RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKET) && isMainGameMode(); }
+// a new shield comes on: the current one goes into the pocket. The same kind again only fills an empty pocket.
+void Player_StorePocket(int32 current, int32 shield)
+{
+    if (current && Player_PocketOn() && (current != shield || !globals->pocketShield))
+        globals->pocketShield = current;
+}
+// the player gets a shield from a box
+void Player_PocketShield(EntityPlayer *player, int32 shield)
+{
+    if (RSDK.GetEntitySlot(player) == SLOT_PLAYER1)
+        Player_StorePocket(player->shield, shield);
+}
+// the pocketed shield comes on, and the one that was on goes into the pocket. Not under water with a shield that water puts out.
+bool32 Player_UsePocket(EntityPlayer *player)
+{
+    int32 shield = globals->pocketShield;
+    if (!shield || !Player_CheckValidState(player) || player->superState == SUPERSTATE_SUPER || player->superState == SUPERSTATE_FADEIN
+        || (player->underwater && (shield == SHIELD_FIRE || shield == SHIELD_LIGHTNING)))
+        return false;
+
+    globals->pocketShield = player->shield;
+    player->shield        = shield;
+    Player_ApplyShield(player);
+
+    switch (shield) {
+        default: RSDK.PlaySfx(Shield->sfxBlueShield, false, 255); break;
+        case SHIELD_BUBBLE:
+            RSDK.PlaySfx(Shield->sfxBubbleShield, false, 255);
+            player->drownTimer = 0;
+            Music_JingleFadeOut(TRACK_DROWNING, false);
+            break;
+        case SHIELD_FIRE: RSDK.PlaySfx(Shield->sfxFireShield, false, 255); break;
+        case SHIELD_LIGHTNING: RSDK.PlaySfx(Shield->sfxLightningShield, false, 255); break;
+    }
+    return true;
 }
 void Player_ChangeCharacter(EntityPlayer *entity, int32 character)
 {
@@ -6505,6 +6554,14 @@ void Player_Input_P1(void)
                     }
                 }
 #endif
+
+                // sonicmania-mobile: the pocket: Z, a pad's right bumper or the host's own button
+                bool32 pocketPress = RSDK.GetVideoSetting(SM_VIDEOSETTING_POCKETHELD) || controller->keyZ.press;
+#if MANIA_USE_PLUS
+                pocketPress |= TriggerInfoR[self->controllerID].keyBumper.press;
+#endif
+                if (pocketPress && Player_PocketOn() && RSDK.GetEntitySlot(self) == SLOT_PLAYER1 && globals->pocketShield && !Player_UsePocket(self))
+                    RSDK.PlaySfx(Player->sfxSwapFail, false, 0xFF);
 
                 if (self->controllerID == CONT_P1 && SceneInfo->debugMode && self->state != Player_State_Transform
                     && ControllerInfo[CONT_P1].keyX.press && globals->gameMode != MODE_TIMEATTACK) {

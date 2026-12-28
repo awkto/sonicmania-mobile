@@ -372,6 +372,7 @@ void RSDK::LoadSettingsINI()
             smDeskZoom = 0;
         smDeskWide = iniparser_getboolean(ini, "Video:wide", true);
         SM_SetLooseCamera(iniparser_getboolean(ini, "Video:looseCamera", false));
+        SM_SetPocket(iniparser_getint(ini, "Game:pocketShield", 0)); // sonicmania-mobile: 0 off, 1 same zone, 2 all zones
 #endif
 
         videoSettings.windowWidth   = iniparser_getint(ini, "Video:winWidth", DEFAULT_PIXWIDTH);
@@ -658,6 +659,11 @@ void RSDK::SaveSettingsINI(bool32 writeToFile)
 #else
         WriteText(file, "language=%d\n", gameVerInfo.language);
 #endif
+
+        // sonicmania-mobile: the pocket for a second shield
+        WriteText(file, "; Pocket: a second shield from a box puts the first in your pocket; E (keyboard) or the right bumper swaps them\n");
+        WriteText(file, "; 0 = off, 1 = kept through the acts of a zone, 2 = kept in the next zones too\n");
+        WriteText(file, "pocketShield=%d\n", smPocket);
 
         // ================
         // VIDEO

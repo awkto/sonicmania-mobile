@@ -9,7 +9,9 @@ const GEAR = 1 << 30; // UI-only, opens settings, never sent to the engine
 const FF = 1 << 29;   // UI-only, fast-forward while held
 const MAPB = 1 << 28; // UI-only, opens the level map
 const ZOOMB = 1 << 27; // UI-only, cycles the zoom level
-const UI_BITS = GEAR | FF | MAPB | ZOOMB;
+const POCKET = 1 << 26; // UI-only, the shield in the pocket (shown while there is one)
+const UI_BITS = GEAR | FF | MAPB | ZOOMB | POCKET;
+const SHIELDS = [null, [90, 140, 230], [110, 210, 230], [240, 120, 50], [240, 215, 80]]; // blue, bubble, fire, lightning
 
 class TouchControls {
   constructor(canvas, layout, overlay, onMask, onSettings) {
@@ -68,6 +70,9 @@ class TouchControls {
     this.zoomX = this.f('zoom', 'x', 0.07) * w;
     this.zoomY = this.f('zoom', 'y', 0.2) * h;
     this.zoomR = this.f('zoom', 'r', 0.045) * u;
+    this.pocketX = this.f('pocket', 'x', 0.75) * w;
+    this.pocketY = this.f('pocket', 'y', 0.27) * h;
+    this.pocketR = this.f('pocket', 'r', 0.06) * u;
     this.ffX = this.f('ff', 'x', 0.93) * w;
     this.ffY = this.f('ff', 'y', 0.08) * h;
     this.ffR = this.f('ff', 'r', 0.045) * u;
@@ -113,6 +118,7 @@ class TouchControls {
     if (Math.hypot(x - this.ffX, y - this.ffY) < this.ffR * 1.6) return { ctrl: 'none', mask: FF };
     if (Math.hypot(x - this.mapX, y - this.mapY) < this.mapR * 1.6) return { ctrl: 'none', mask: MAPB };
     if (this.onZoom && !this.zoomLocked && Math.hypot(x - this.zoomX, y - this.zoomY) < this.zoomR * 1.6) return { ctrl: 'none', mask: ZOOMB };
+    if (this.pocket && Math.hypot(x - this.pocketX, y - this.pocketY) < this.pocketR * 1.4) return { ctrl: 'none', mask: POCKET };
     if (Math.hypot(x - this.dpadX, y - this.dpadY) < this.dpadR * 1.35) return { ctrl: 'dpad', mask: this.dpadMask(x, y) };
     if (this.inRect(this.startRect, x, y)) return { ctrl: 'none', mask: PAD.START };
     if (this.selectRect && this.inRect(this.selectRect, x, y)) return { ctrl: 'none', mask: PAD.SELECT };
@@ -128,7 +134,9 @@ class TouchControls {
     const x = (e.clientX - r.left) * this.scale, y = (e.clientY - r.top) * this.scale;
     if (e.type === 'pointerdown') {
       this.c.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, this.capture(x, y));
+      const hit = this.capture(x, y);
+      this.pointers.set(e.pointerId, hit);
+      if (hit.mask === POCKET && this.onPocket) this.onPocket(); // on the press: it is needed in the middle of a jump
     } else if (e.type === 'pointermove') {
       const p = this.pointers.get(e.pointerId);
       if (p) {
@@ -250,6 +258,21 @@ class TouchControls {
         g.fillStyle = i < zl ? this.col(lit, 1) : this.col(edge, 0.5);
         g.beginPath(); g.arc(zx + (i - 0.5) * dr * 3, dy, dr, 0, Math.PI * 2); g.fill();
       }
+    }
+
+    // the pocket: a ball in the colour of the shield in it
+    if (this.pocket) {
+      const px = this.pocketX, py = this.pocketY, pr = this.pocketR;
+      g.fillStyle = this.col(m & POCKET ? lit : base, 1);
+      g.beginPath(); g.arc(px, py, pr, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = this.col(SHIELDS[this.pocket], 1); g.lineWidth = pr * 0.1; g.stroke();
+      g.fillStyle = this.col(SHIELDS[this.pocket], 1);
+      g.beginPath(); g.arc(px, py - pr * 0.18, pr * 0.42, 0, Math.PI * 2); g.fill();
+      g.fillStyle = this.col([255, 255, 255], 0.75);
+      g.beginPath(); g.arc(px - pr * 0.14, py - pr * 0.33, pr * 0.11, 0, Math.PI * 2); g.fill();
+      g.fillStyle = this.col(edge, 1);
+      g.font = `bold ${Math.round(pr * 0.3)}px system-ui, sans-serif`;
+      g.fillText('POCKET', px, py + pr * 0.55);
     }
 
     // fast-forward toggle

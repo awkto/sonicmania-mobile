@@ -109,6 +109,10 @@ EMSCRIPTEN_KEEPALIVE void web_set_jump_volume(int32 percent) { SM_SetJumpVolume(
 EMSCRIPTEN_KEEPALIVE int32 web_get_emeralds(void) { return smEmeralds; }
 EMSCRIPTEN_KEEPALIVE void web_set_no_flight_assist(int32 on) { SM_SetNoFlightAssist(on); }
 EMSCRIPTEN_KEEPALIVE void web_set_flight_cancel(int32 on) { SM_SetFlightCancel(on); }
+// the pocket for a second shield (SM_SetPocket): 0 off, 1 same zone, 2 all zones; what is in it (0 nothing), and its button
+EMSCRIPTEN_KEEPALIVE void web_set_pocket(int32 mode) { SM_SetPocket(mode); }
+EMSCRIPTEN_KEEPALIVE int32 web_pocket_held(void) { return smPocketHeld; }
+EMSCRIPTEN_KEEPALIVE void web_use_pocket(void) { SM_UsePocket(); }
 EMSCRIPTEN_KEEPALIVE void web_set_music_volume(int32 percent) { SM_SetMusicVolume(percent); }
 EMSCRIPTEN_KEEPALIVE void web_set_sfx_volume(int32 percent) { SM_SetSfxVolume(percent); }
 // "Allow zoom out in boss fights" (SM_SetBossZoom): the page turns it off unless the player allowed it
@@ -125,6 +129,7 @@ EMSCRIPTEN_KEEPALIVE int32 web_get_option(int32 id)
         case 3: return SM_BossZoomAllowed();
         case 4: return smNoFlightAssist;
         case 5: return smFlightCancel;
+        case 6: return smPocket;
         default: return -1;
     }
 }

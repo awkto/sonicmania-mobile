@@ -698,6 +698,8 @@ bool32 SaveGame_ApplySetup(SaveRAM *saveRAM)
 {
     bool32 valid = SaveGame_ApplySetupInner(saveRAM);
     RSDK.SetVideoSetting(SM_VIDEOSETTING_SWAP, globals->swapStyle);
+    globals->pocketShield = SHIELD_NONE; // a game starts with an empty pocket
+    globals->pocketZone   = 0;
     return valid;
 }
 

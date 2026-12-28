@@ -189,6 +189,15 @@ void SM_SetNoFlightAssist(int32 on);
 extern int32 smFlightCancel;
 extern int32 smSwapStyle; // the game's swap style (-1 not told yet, 0 none, 1 free, 2 Encore), reported with SetVideoSetting(0x5C08) whenever a setup is applied
 void SM_SetFlightCancel(int32 on);
+// sonicmania-mobile: the pocket. With a shield on, another one from a box puts the first in the pocket; a press swaps the two (or takes the
+// pocketed one out). smPocket: 0 off, 1 kept through the acts of a zone, 2 kept in the next zones too; the game reads it with
+// GetVideoSetting(0x5C09). It tells what is in the pocket with SetVideoSetting(0x5C0A) (smPocketHeld: 0 nothing, 1 blue, 2 bubble, 3 fire,
+// 4 lightning), so a host can show a button that calls SM_UsePocket(). The game's Z button and a pad's right bumper do the same.
+extern int32 smPocket;
+extern int32 smPocketHeld;
+void SM_SetPocket(int32 mode);
+void SM_UsePocket();
+int32 SM_TakePocketPress();
 extern int32 smLooseCamera;
 // sonicmania-mobile: portrait touch menus. The shell sets a portrait screen size (and, on SDL2, the window
 // size that fills the display); the menu scene then runs full screen at that size. smMenuActive says what is

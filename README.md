@@ -20,6 +20,7 @@ It is not affiliated with or endorsed by SEGA, Headcannon, Evening Star or the R
 - Touch controls laid out below a 4:3 game view in portrait, or over the game in landscape. They are configurable: layout, button size, opacity and vibration.
 - Fast-forward while a button is held, at a speed you choose.
 - **Zoom**: Default, Zoom 1 or Zoom 2 shows more of each level. It changes straight away; menus and special stages stay at the original size.
+- **Pocket shield** (optional, off by default): when you have a shield and break a box with another one, the first goes into your pocket (shown under the ring count). The POCKET button, `E` or a gamepad's right bumper swaps the two. It stays through the acts of a zone, or in the next zones too if you choose so.
 - **Loose camera** (optional): the screen moves less up and down, and more so the further you zoom out.
 - **In-game map**: the whole act with the player's position. Pan, zoom, then close it to carry on playing.
 - **Faster start**: no boot logos, the title skips to the menu with one press, and menu transitions run faster after you press a button.
@@ -109,6 +110,7 @@ reading the saves takes record `10 + bank` of `SaveData.bin` for a bank 0-2, and
 An app that still sends bank 0-2 behaves exactly as before; a build from before this change wraps a bank above 2 modulo 3.
 
 Settings that are not part of a start go through `Settings.ini` and the engine's live setters:
+- `[Game] pocketShield` (0 off, 1 kept through a zone, 2 kept in the next zones too; default 0). Live: `nativeSetPocket(int)` / `_web_set_pocket(int)`; `nativePocketHeld()` / `_web_pocket_held()` say which shield is in it (0 none, 1 blue, 2 bubble, 3 fire, 4 lightning) and `nativeUsePocket()` / `_web_use_pocket()` is the button.
 - `[Audio] jumpVolume` (percent, 0-100, default 100) scales the player's jump sound only (the sound `Global/Jump.wav`); other sounds are unchanged. Live setters: `RSDK.nativeSetJumpVolume(int)` on Android, `_web_set_jump_volume(int)` in the web build. Global volumes (percent 0-100, live, `[Audio] streamVolume` / `sfxVolume` at start-up): `nativeSetMusicVolume` / `nativeSetSfxVolume`, `_web_set_music_volume` / `_web_set_sfx_volume`; the jump volume is applied on top of the sound effect volume (the web settings panel has a select for 100 / 50 / 20 %).
 - Web build only: `_web_set_boss_zoom(int)` (0: the level shows at 240 lines for a boss, whatever the zoom; the engine's default is 1, the page sends 0 unless the player allows it), `_web_boss_zoom_held()`, and `_web_get_option(int)`, which reads back what the engine plays with: 0 music volume, 1 effects volume, 2 jump volume (percent), 3 zoom allowed in boss fights, 4 no sidekick flight assist (-1 not set), 5 flight cancel.
 

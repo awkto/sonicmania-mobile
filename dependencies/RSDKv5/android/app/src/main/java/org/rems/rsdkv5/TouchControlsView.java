@@ -39,7 +39,20 @@ public class TouchControlsView extends View {
     private static final int FF = 1 << 29;   // UI-only: fast-forward while held
     private static final int MAPBTN = 1 << 28; // UI-only: opens the level map overlay
     private static final int ZOOMBTN = 1 << 27; // UI-only: cycles the zoom level
-    private static final int UI_BITS = GEAR | FF | MAPBTN | ZOOMBTN;
+    private static final int POCKET = 1 << 26; // UI-only: the shield in the pocket (shown while there is one)
+    private static final int UI_BITS = GEAR | FF | MAPBTN | ZOOMBTN | POCKET;
+    private static final int[] SHIELDS = { 0, Color.rgb(90, 140, 230), Color.rgb(110, 210, 230), Color.rgb(240, 120, 50), Color.rgb(240, 215, 80) };
+    private float pocketX, pocketY, pocketR;
+    private int pocket = 0; // blue, bubble, fire, lightning
+    private final Runnable pocketPoll = new Runnable() {
+        @Override public void run() {
+            int held = 0;
+            try { held = RSDK.nativePocketHeld(); } catch (Throwable ignored) {}
+            if (held < 0 || held >= SHIELDS.length) held = 0;
+            if (held != pocket) { pocket = held; invalidate(); }
+            postDelayed(this, 100);
+        }
+    };
     private float zoomX, zoomY, zoomR;
     private int zoomLevel = 0;
     private Runnable cycleZoom;
@@ -65,8 +78,8 @@ public class TouchControlsView extends View {
             postDelayed(this, 400);
         }
     };
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); post(mapPoll); }
-    @Override protected void onDetachedFromWindow() { removeCallbacks(mapPoll); super.onDetachedFromWindow(); }
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); post(mapPoll); post(pocketPoll); }
+    @Override protected void onDetachedFromWindow() { removeCallbacks(mapPoll); removeCallbacks(pocketPoll); super.onDetachedFromWindow(); }
     private float ffX, ffY, ffR;
     private boolean ffOn = false;
     private int ffSpeed = 3;
@@ -140,6 +153,9 @@ public class TouchControlsView extends View {
         zoomX = f("zoom", "x", overlay ? 0.145f : 0.07f) * w;
         zoomY = f("zoom", "y", overlay ? 0.08f : 0.2f) * h;
         zoomR = f("zoom", "r", 0.045f) * u;
+        pocketX = f("pocket", "x", overlay ? 0.87f : 0.75f) * w;
+        pocketY = f("pocket", "y", overlay ? 0.3f : 0.27f) * h;
+        pocketR = f("pocket", "r", 0.06f) * u;
         stroke.setStrokeWidth(u * 0.006f);
     }
 
@@ -225,6 +241,8 @@ public class TouchControlsView extends View {
             return new int[] { CTRL_NONE, FF };
         if (Math.hypot(x - mapX, y - mapY) < mapR * 1.6f)
             return new int[] { CTRL_NONE, mapEnabled ? MAPBTN : 0 };
+        if (pocket != 0 && Math.hypot(x - pocketX, y - pocketY) < pocketR * 1.4f)
+            return new int[] { CTRL_NONE, POCKET };
         if (cycleZoom != null && Math.hypot(x - zoomX, y - zoomY) < zoomR * 1.6f)
             return new int[] { CTRL_NONE, ZOOMBTN };
         if (Math.hypot(x - dpadX, y - dpadY) < dpadR * 1.35f)
@@ -262,6 +280,9 @@ public class TouchControlsView extends View {
                     return true;
                 }
                 pointers.put(e.getPointerId(idx), p);
+                if (p[1] == POCKET) { // on the press: it is needed in the middle of a jump
+                    try { RSDK.nativeUsePocket(); } catch (Throwable ignored) {}
+                }
                 break;
             }
             case MotionEvent.ACTION_MOVE:
@@ -380,6 +401,7 @@ public class TouchControlsView extends View {
         drawGear(c, (mask & GEAR) != 0, base, lit, edge);
         drawFF(c, ffOn || (mask & FF) != 0, base, lit, edge);
         drawMapBtn(c, (mask & MAPBTN) != 0, base, lit, edge);
+        if (pocket != 0) drawPocket(c, (mask & POCKET) != 0, base, lit, edge);
         if (cycleZoom != null) drawZoom(c, (mask & ZOOMBTN) != 0, base, lit, edge);
 
         // start / select pills
@@ -400,6 +422,22 @@ public class TouchControlsView extends View {
         c.drawCircle(gearX, gearY, rOut * 0.95f, fill);
         fill.setColor(col(on ? lit : base, 1f));
         c.drawCircle(gearX, gearY, rIn * 0.7f, fill);
+    }
+
+    /** the pocket: a ball in the colour of the shield in it */
+    private void drawPocket(Canvas c, boolean on, int base, int lit, int edge) {
+        fill.setColor(col(on ? lit : base, 1f));
+        c.drawCircle(pocketX, pocketY, pocketR, fill);
+        stroke.setStrokeWidth(pocketR * 0.1f);
+        stroke.setColor(col(SHIELDS[pocket], 1f));
+        c.drawCircle(pocketX, pocketY, pocketR, stroke);
+        fill.setColor(col(SHIELDS[pocket], 1f));
+        c.drawCircle(pocketX, pocketY - pocketR * 0.18f, pocketR * 0.42f, fill);
+        fill.setColor(col(Color.WHITE, 0.75f));
+        c.drawCircle(pocketX - pocketR * 0.14f, pocketY - pocketR * 0.33f, pocketR * 0.11f, fill);
+        text.setColor(col(edge, 1f));
+        text.setTextSize(pocketR * 0.3f);
+        c.drawText("POCKET", pocketX, pocketY + pocketR * 0.65f, text);
     }
 
     /** round button with a magnifier and a minus (zoom out); the level is shown as 0-2 dots under it */
