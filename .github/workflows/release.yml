@@ -84,6 +84,15 @@ jobs:
             export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
           fi
           ./gradlew --no-daemon assembleRelease
+      - name: Every native function can be found by Java
+        run: |
+          unzip -qo dependencies/RSDKv5/android/app/build/outputs/apk/release/app-release.apk 'lib/*' -d "$RUNNER_TEMP/apk"
+          nm=$(ls "$ANDROID_HOME"/ndk/26.3.11579264/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm)
+          for so in "$RUNNER_TEMP"/apk/lib/*/libRetroEngine.so; do
+            names=$("$nm" -D --defined-only "$so")
+            grep -q ' Java_' <<< "$names"
+            if grep '_Z[0-9]*Java_' <<< "$names"; then echo "missing extern \"C\" (androidHelpers.hpp)"; exit 1; fi
+          done
       - name: Name the APK
         run: |
           v=${GITHUB_REF_NAME#v}
