@@ -51,6 +51,11 @@ extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetTouchPad, RSDK, jint mask);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetGameSpeed, RSDK, jint speed);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetZoom, RSDK, jint lines);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetLooseCamera, RSDK, jint on);
+// every native function needs its line here: without extern "C" Java does not find it
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetFlightCancel, RSDK, jboolean on);
+extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetPocket, RSDK, jint mode);
+extern "C" JNIEXPORT jint JNICALL jnifuncN(nativePocketHeld, RSDK);
+extern "C" JNIEXPORT void JNICALL jnifuncN(nativeUsePocket, RSDK);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetJumpVolume, RSDK, jint percent);
 extern "C" JNIEXPORT void JNICALL jnifunc(nativeSetMusicVolume, RSDK, jint percent);
 extern "C" JNIEXPORT jint JNICALL jnifuncN(nativeGetEmeralds, RSDK);
